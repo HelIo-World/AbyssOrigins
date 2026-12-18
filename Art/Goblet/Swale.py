@@ -1,0 +1,384 @@
+"""Riparian woodland, hand-laid buttresses with clubmoss and aerial roots.
+Compare References/Hideout/Thumbnails/shelter_05 and shelter_14.
+All dimensions Y up in metres. No proxy terrain is part of the source."""
+from Strata import *
+def at(arr,y,x):
+    h,w=arr.shape[:2]
+    y=np.asarray(y).clip(0.,1.)*(h-1)
+    x=np.asarray(x)*w
+    i=np.floor(y).astype(int).clip(0,h-2)
+    j=np.floor(x).astype(int)
+    k=(j+1)%w
+    frac=(x-j)[...,None];t=(y-i)[...,None]
+    j=j%w
+    return mix(mix(arr[i,j],arr[i,k],frac),mix(arr[i+1,j],arr[i+1,k],frac),t)
+
+def rootframe(p,d):
+    a=unit(d)
+    r=unit(np.cross(a,UP if abs(a[1])<.957 else BACK))
+    f=np.cross(r,a)
+    return np.stack([r,a,f],axis=1)
+def spray(s,p,spread,sign,reach=1.,tint='83ab43',tip=0.,scale=.25):
+    """A rosette of keeled, bent blades for cracks, moss beds and vines."""
+    for i in range(5 if not s.far else 3):
+        b=sign+i*2.399
+        d=arm(b)
+        u=.67+.27*cos(i*3.213+sign)
+        v=.437+.416*sin(i*2.124+1.71*sign)
+        q=p+spread*(d*(.31+u*.66)+UP*(reach*v+tip))
+        s.blade('Rosette',p,q,spread*scale*(.44+.68*u),side(b),
+                 '244228',tint,bend=UP*(.41*reach*spread),reach=.701,
+                 phase=b,steps=s.n(5,3),cols=3,weight=.44)
+
+def veil(s,start,end,hanging,seed,size=1.,thick=False):
+    """Festoons with a catenary main stem and leaf-smocked roots descending
+    to irregular heights. Hanging parameter is the desired vertical sag."""
+    if np.linalg.norm(end-start)<.01:return
+    rng=np.random.default_rng(round(43833+169*seed))
+    t=np.linspace(.0,1.,s.n(23,9))
+    lean=arm(seed+2.451)
+    g=(np.cosh(1.57)-np.cosh((2.*t-1.)*1.57))/(np.cosh(1.57)-1.)
+    p=mix(start,end,t[:,None])-UP*(g*hanging)[:,None]
+    p+=(np.cos(11.7*t+seed)*g*.167)[:,None]*lean
+    s.stroke('Bladder vine',p,(.03+.031*thick)*size*(1.+.33*np.cos(8.39*t+.49*seed)),
+        '4b6031' if thick else '364426',BARK,s.n(5,4),1)
+    w=unit(end-start)
+    if s.far:return
+    for i in range(2,len(p)-2):
+        n=i/(len(p)-1)
+        k=-1. if i%2 else 1.
+        d=unit(np.cross(w,UP)+.135*RIGHT)
+        length=(.147+.126*sin(i+seed)**2)*size
+        q=p[i]+length*(d*k-.891*UP)
+        s.blade('Heartshaped leaf',p[i],q,.423*length,unit(w+.274*lean),
+             '1f4426','77964a',bend=d*length*.24*k,reach=.91,steps=4,cols=3,weight=.487)
+        if not thick or i%3!=1:continue
+        y=rng.uniform(.413,1.474)*size
+        a=2.4*i+seed
+        chain(s,p[i],y,a,size*.77,False)
+
+def chain(s,p,h,a,r,green=True):
+    t=np.linspace(.0,1.,s.n(9,5))
+    spread=.03+.063*r
+    path=p+point(spread*np.sin(6*t+a)*np.sqrt(t),-t*h,spread*np.sin(5.11*t+a)*t)
+    s.stroke('Aerial roots',path,r*(.042-.031*t)*(1.+.27*np.cos(a+8.2*t)),'425528' if green else '323721',BARK,s.n(5,4),1)
+    if s.far:return
+    for j,pt in enumerate(path[1:]):
+        d=a-.78+j*2.39
+        w=.068+.09*sin(j*1.9+a)**2
+        h0=r*(.163+.082*cos(d*1.739))
+        s.blade('Beard moss',pt,pt+arm(d)*w*r-UP*h0,.042*r,side(d),
+                '263c24','6f9541' if green else '535e2d',bend=arm(d)*w*r*.34,
+                steps=3,cols=3,weight=.284)
+    if green:
+        s.orb('Dew',path[-1]-.015*UP,(.014,.022,.014),'aebab4',GLASS,6,4)
+
+def bracket(s,p,d,r,seed):
+    """Layered woody fans edge the damp buttress."""
+    frame=rot_y(d)
+    count=s.n(19,7)
+    a=np.linspace(-1.152,1.152,count)[None]
+    t=np.array([.08,.86,1.,.924,.746,.583,.379,.01])[:,None]
+    y=np.array([-.091,-.129,-.069,.039,.137,.149,.215,.261])[:,None]
+    w=(1.+.067*np.sin(6*a+seed)+.047*np.cos(13*a+seed))*r
+    T=np.arange(len(t))[:,None]
+    pos=point(.78*np.sin(a)*t*w,(y+.051*np.sin(4.*a+seed)+.03*np.cos(8.*a))*r,t*np.cos(a)*w)
+    C=hue('78553a','caac74',soft(4.,2.,T)*soft(.0,2.,T)+.083*np.sin(5.*a))
+    C=hue(C,'432f21',soft(4.,7.,T)+.344*(T==5.))
+    s.mesh('Year ring',p+pos@frame.T,C,BARK)
+
+def wood(s,rows,seed,level=2,twist=.42,tip=0.):
+    """Each limb follows an irregular vein field, with ochre clefts below
+    the dark bark and pale lichen pooling above the buttress."""
+    vert=s.n(5 if level>1 else 3,2 if level==3 else 1)
+    lines=s.n([7,11,21,38][level],[5,6,9,13][level])
+    r=spline(rows,vert)
+    n=r[:,:3]
+    w=r[:,3:4].clip(.007)
+    v=norm(np.gradient(n,axis=0))
+    u,f=axes(v,BACK)
+    t=np.linspace(0.,1.,len(n))[:,None]
+    t0=np.arange(lines)[None,:]*TAU/lines
+    a=t0+t*twist+.171*np.sin(5.02*t+seed)+.056*np.sin(2*t0+4.*t+seed)
+    scar=.137*np.sin(4.*a-3.*t+seed)+.101*np.cos(6.*a+4.*t+seed)+.061*np.cos(9.*a-4.*t-seed)
+    bark=.037*np.sin(15.*t0+seed+1.97*t)+.018*np.cos(29.*t0+8.6*t+seed)
+    bulge=1.+scar+.041*np.cos(11.*t+seed)+bark
+    axis=u*np.sin(a)[...,None]+f*np.cos(a)[...,None]
+    p=n[:,None]+axis*(w*bulge)[...,None]
+    upness=axis[...,1]
+    glow=.182+.379*t+.199*np.sin(a*2+t*3.087+seed)+.631*scar+.831*bark+.152*upness
+    mc=.382+.226*np.cos(4.*a+seed)+.297*np.sin(11.*a+19.*t+.1*seed)+upness*.58
+    c=hue('252721','916e48',glow)
+    moss=hue('25452b','72954a',glow+.17)
+    c=hue(c,moss,soft(.251,.686,mc)*.946)
+    c=hue(c,'1b2621',.451*soft(-.07,-1.27,p[...,1]))
+    if tip:c=hue(c,'697731',tip*soft(.67,1.,t))
+    s.mesh('Old growth',p,c,BARK,loop=True,st=curve_uv(t0/TAU,t),weight=-4.)
+    if level>=2:
+        # Thumb-thick tendons stay rooted through the turn of the bark.
+        for i in range(s.n(7 if level==3 else 3,1 if level==3 else 0)):
+            k=i*2.398+seed
+            b=.035+.134*cos(i*2.046)**2
+            e=.96-.167*sin(i*3.721+seed)**2
+            u0=np.linspace(.0,1.,s.n(16 if level==3 else 11,6))
+            q=mix(b,e,u0);h=(k+.42*q+.129*np.sin(8.*q+k))/TAU
+            pts=at(p,q,h)
+            radii=np.interp(q,t[:,0],w[:,0])*.079*(.052+np.sin(pi*u0)**.449)
+            s.stroke('Lipped vein',pts,radii,'526130' if i%3 else '3a3726',BARK,s.n(6,4),1)
+    if level>=2 and not s.far:
+        # Feathered islands follow a growing limb rather than lying in
+        # horizontal layers. Each seam projects barely above the branch.
+        count=24 if level==3 else 7
+        for j in range(count):
+            a=seed+j*2.399
+            center=.493+.281*sin(a*1.552)
+            length=.146+.127*cos(a)**2
+            u=np.linspace(-1.,1.,s.n(10,4))[:,None]
+            z=np.linspace(-1.,1.,5)[None]
+            reach=(.011+.989*np.cos(u*pi*.5)**.511)*(1.+.157*np.sin(8.*u+seed))
+            y=center+length*u
+            y=np.maximum(.004,np.minimum(y,.996))
+            if (np.diff(y[:,0])<.0001).any():continue
+            angle=a*.091+.021*np.sin(4*u+seed)+.034*reach*z
+            P=at(p,y,angle)
+            N=norm(np.cross(at(p,y,angle+.001)-P,at(p,y+.001,angle)-P))
+            G=(reach*(.042+.058*np.cos(a)**2)*(1.-abs(z)**1.67)-.021*abs(z))
+            P+=N*G[...,None]
+            tone=.819-.516*abs(z)+.127*np.cos(10*u+3*z+seed)
+            C=hue('37462b','819445' if j%3 else '73603b',tone)
+            s.mesh('Flake of bark',P,C,MOSS)
+            if j%2==0:
+                q=P[5,2]
+                for k in range(4):
+                    i=3+k
+                    q=P[i,2]
+                    d=P[i+2,2]-q
+                    h=norm(N[i,2])
+                    sign=-1. if i%2 else 1.
+                    w=norm(np.cross(h,d))
+                    b=.11+.177*cos(a+i)**2
+                    s.blade('Clubmoss',q,q+b*(.73*h+sign*.391*w-.69*UP),.193*b,w,
+                     '274025','799d47',bend=h*.09,phase=a,roll=.69,steps=5,cols=3,weight=.25)
+    return p
+
+def moss(s,locus,seed,count=13,scale=.37,hang=0.):
+    if s.far:return
+    rng=np.random.default_rng(round(1832*seed+3911))
+    for i in range(count):
+        u=rng.uniform(.069,.91);a=i*.382+.631*seed
+        p=at(locus,u,a)
+        n=unit(np.cross(at(locus,u,a+.014)-p,at(locus,u+.011,a)-p))
+        r=scale*(.39+rng.random()*.711)
+        q=p-.26*r*n
+        k=s.orb('Folded moss',q,(r*.717,r*.591,r*.887),'497135',MOSS,8,5,
+            frame=rootframe(p,n),power=.857,ruffle=.29)
+        palette_y(k,'263d27','719740',q[1]-.39*r,q[1]+r*.77)
+        if i%3==0:spray(s,p+n*r*.38,r,a,reach=.577,tip=-.273)
+        if i%4==2 and n[1]<.2 and hang>0.:
+            chain(s,p,hang*(.31+.684*rng.random()),a,.73)
+def crown(s,p,rx,h,angle,seed):
+    # Convex sprays connect scalloped skirts. Each skirt grows towards the
+    # light, leaving recesses beneath rather than a spherical canopy.
+    turn=rot_y(angle)@rot_x(.159*cos(seed))
+    lobes=s.n(23,14)
+    A=np.linspace(.0,TAU,lobes,endpoint=False)[None]
+    rise=np.array([-.64,-.533,-.357,.054,.517,.819,.984,1.02])[:,None]
+    spread=np.array([.009,.36,.711,1.,.771,.501,.277,.009])[:,None]
+    if s.far:rise=rise[[0,2,3,5,7]];spread=spread[[0,2,3,5,7]]
+    twist=A+.179*rise
+    rest=seed+3*A-.43*rise
+    R=rx*spread*(1.+.193*np.sin(rest)+.119*np.cos(A*8+seed+rise)+.037*np.sin(13*A-seed))
+    H=h*(rise+spread*(.18*np.sin(5*A+.5*seed)+.138*np.cos(11*A+seed+rise*4.)))
+    surf=p+point(np.sin(twist)*R,H,.747*np.cos(twist)*R)@turn.T
+    C=hue('183428','476932',.544+.386*rise+.14*np.cos(rest*4.+3.51*seed))
+    C=hue(C,'789f48',.781*soft(.197,1.14,rise+.27*np.cos(8*A+seed)))
+    s.mesh('Pinnate canopy',surf,C,MOSS,loop=True)
+    if s.far:
+        # Retain whole sprays along the rim to avoid an angular shrink at LOD.
+        for m in range(13):
+            a=m*2.399+seed
+            t=.213+.539*sin(m*.781+seed)**2
+            q=at(surf,t,a/TAU)
+            r=rx*(.213+.148*cos(a)**2)
+            lamp='90b64b' if t>.65 else '557c38' if t>.44 else '335836'
+            layer=rot_y(a)@rot_x(.296)
+            o=s.orb('Overlapping pads',q,(r*1.247,r*.633,r*1.076),
+                '477245',MOSS,6,4,frame=layer,power=.793,ruffle=.238)
+            palette_y(o,'213328',lamp,q[1]-r*.57,q[1]+r*.56)
+            for j in (-1,1):
+                b=a+j*.487
+                tip=q+arm(b)*1.46*r-.726*r*UP
+                s.blade('Flank',q,tip,.387*r,side(b),'304427',lamp,LEAF,
+                        bend=.563*r*UP,reach=.753,steps=3,cols=3,weight=.473)
+        return
+    for m in range(24):
+        a=m*2.399+seed
+        radial=arm(a)
+        t=.21+.551*sin(m*.781+seed)**2
+        q=at(surf,t,a/TAU)
+        r=rx*(.181+.165*cos(a)**2)
+        lamp='90b64b' if t>.65 else '557c38' if t>.44 else '335836'
+        layer=rot_y(a)@rot_x(.296)
+        o=s.orb('Overlapping pads',q,(r*1.173,r*.596,r*1.031),
+            '477245',MOSS,8,5,frame=layer,power=.892,ruffle=.233)
+        palette_y(o,'213328',lamp,q[1]-r*.57,q[1]+r*.56)
+        for j in range(6):
+            b=a+(j-2)*.887
+            d=arm(b)
+            v=q+(1.02+.57*sin(b*2.)**2)*r*d-(.31+.339*cos(a*3.)**2)*r*UP
+            s.blade('Overhanging leaves',q,v,.206*r,side(b),'344e2e',lamp,LEAF,
+                bend=r*.557*UP,reach=.773,steps=4,cols=3,weight=.548)
+    if seed%2<1.:
+        for j in range(3):
+            a=.281*j+.738*seed
+            p=at(surf,.336,a)
+            chain(s,p,(1.1+.566*sin(j+seed))*rx,a,1.1)
+
+def buttresses(s,org,seed,scale,number=10,sidewall=0):
+    for j in range(number):
+        a=(j+.377*sin(j+seed))*TAU/number+seed
+        d=arm(a);lean=side(a)*.54*cos(a+seed)
+        span=3.52+.562*sin(j*4.119+seed)*cos(j*3.41)
+        if sidewall and sidewall*d[0]<0.:span*=.65
+        v=org
+        rim=1.26+.439*sin(j*1.665+seed)
+        def anchor(t,y):
+            return v+scale*(d*(span*t)+lean*sin(4*t)+UP*y)
+        base=.622+.187*cos(j+seed)
+        rows=[[ *anchor(.191,3.917+.882*cos(5*a)),.625*scale ],
+              [ *anchor(.357,2.083),(.14+base)*scale ],
+              [ *anchor(.618,.691*rim),base*scale ],
+              [ *anchor(.834,.151),.566*scale ],
+              [ *anchor(1.042,-.252),.271*scale ],
+              [ *anchor(1.112,-.812),.083*scale ]]
+        q=wood(s,rows,seed+1.137*j,2 if j%3!=1 else 1,.711)
+        if s.far:continue
+        moss(s,q,seed+j,6,.33*scale)
+        if j%3==0:
+            for k in range(3):
+                f=anchor(.534-.086*k,1.194*rim+.309*k)+scale*side(a)*base*.376
+                bracket(s,f,a+.271,.761*scale-.084*k,j*2.4+k)
+        fork=[[*anchor(.388,.87),.231*scale],[*(anchor(.651,.446)+side(a)*.819*scale),.34*scale],
+              [*(anchor(.884,.102)+side(a)*1.121*scale),.186*scale],
+              [*(anchor(.991,-.312)+side(a)*.894*scale),.079*scale]]
+        wood(s,fork,a,1,.49)
+        spray(s,anchor(.771,.328),scale*.456,a+.62,.57)
+        for k in range(3):
+            x=anchor(.688+.109*k,.108)
+            x+=side(a)*(.549+.321*cos(j+k))
+            h=.277+.196*cos(j*1.44-k)**2
+            q=s.orb('Pooled moss',x,(h*1.16,h*.515,h*.953),'40672d',MOSS,8,5,power=.757,ruffle=.179)
+            palette_y(q,'244328','769538',x[1]-h*.31,x[1]+h*.59)
+
+def elder(s):
+    s.group='61 Mossy saddle'
+    p=wood(s,[[.0,-1.56,.0,2.22],[-.15,.19,.18,1.941],[-.41,2.27,.255,1.527],
+            [-.293,3.549,.17,1.434],[.355,5.59,.31,1.288],[.551,7.39,.791,1.108],
+            [-.212,9.64,.637,.866],[-.736,11.18,-.163,.714],[-.521,13.622,-.711,.515],
+            [.351,14.782,-1.116,.221],[.603,16.791,-1.772,.061]],2.732,3,1.517)
+    moss(s,p,6.441,33,.572,2.61)
+    buttresses(s,v(0.,0.,0.),1.237,1.)
+    for k in range(6):
+        a=-1.139+.021*k
+        q=at(p,.277+.011*k,a+.223*k)
+        bracket(s,q,a+2.412*k,.637-.031*k,k*1.242)
+    s.group='62 Bent rafters'
+    limbs=[
+    ([[-.29,3.472,.14,.99],[-1.59,4.89,.012,.93],[-2.41,5.447,-.791,.764],
+      [-3.69,6.847,-1.24,.787],[-4.12,8.19,-1.127,.611],[-5.718,9.61,-1.441,.489],
+      [-6.149,11.593,-2.218,.323],[-5.769,12.581,-2.264,.151]],2.13,1.71),
+    ([[.33,4.882,.421,.891],[1.774,6.38,.115,.913],[2.883,7.02,.29,.756],
+      [3.753,8.77,-.46,.624],[5.692,10.79,-.28,.482],[5.79,12.737,.29,.269],
+      [5.428,14.126,.579,.117]],2.717,1.76),
+    ([[.34,6.48,.37,.763],[.551,8.26,1.826,.711],[1.791,9.252,3.818,.511],
+      [1.23,10.719,4.978,.473],[1.969,12.37,5.272,.216],[2.484,13.431,5.917,.098]],2.32,1.72),
+    ([[.47,7.63,.51,.755],[-.151,8.634,-1.042,.713],[.323,9.811,-2.741,.512],
+      [-.881,10.23,-3.922,.471],[-1.52,11.317,-4.738,.314],[-1.247,12.189,-5.376,.146]],2.627,1.34),
+    ([[-.53,10.3,-.17,.637],[-1.27,11.269,1.241,.613],[-3.123,12.237,3.541,.436],
+      [-4.147,14.281,3.348,.251],[-5.30,14.733,3.617,.091]],2.218,1.87),
+    ([[-.546,11.71,-.114,.581],[1.39,13.086,.272,.527],[2.113,13.904,2.48,.417],
+      [3.173,15.067,2.83,.291],[2.894,16.491,3.719,.089]],2.886,1.687)]
+    for i,(rows,r,h) in enumerate(limbs):
+        seed=3.142*i+1.194
+        b=wood(s,rows,seed,2,.513,1.)
+        moss(s,b,seed,13,.383,2.119)
+        endpoint=np.array(rows[-1][:3])
+        p0=np.array(rows[-3][:3])
+        a=np.arctan2(endpoint[0],endpoint[2])
+        q=p0+2.191*side(a)+UP*(1.312+.924*sin(i*.129))+arm(a)*.41
+        fork=[[*p0,.351],[*(mix(p0,q,.59)+.48*UP-.135*arm(a)),.227],[*q,.073]]
+        wood(s,fork,seed+4.199,1)
+        crown(s,q,r*.763,h*.806,a,seed+4.32)
+        crown(s,endpoint,r,h,a+1.36,seed)
+    crown(s,v(.603,16.791,-1.772),3.971,2.214,.734,3.117)
+    for j,(p,q,h) in enumerate([
+        ((-3.629,6.956,-1.199),(.56,7.788,.241),2.47),((.834,7.62,.319),(4.184,9.229,-.277),2.23),
+        ((-4.371,8.421,-1.099),(-.293,10.113,.347),2.11),
+        ((-.612,10.329,-3.907),(4.661,9.859,-.491),1.144),
+        ((1.231,10.792,4.891),(-2.711,11.959,3.252),2.519)]):
+        veil(s,np.asarray(p),np.asarray(q),h,3.72+j,1.14,j<2)
+def vault(s):
+    """Spanning the safe pocket of Nanachi's back garden."""
+    s.group='63 Twin roots'
+    for i in (-1,1):
+        p=v(4.58*i,.0,.33*i)
+        buttresses(s,p,2.917+.917*i,.891,8,i)
+        b=wood(s,[[*p-1.29*UP,2.041],[*p+.09*UP,1.921],
+            [*(p+v(.13*i,1.693,.086)),1.434],
+            [*(p+v(-.477*i,3.341,.211)),1.499],
+            [*(p+v(.13*i,4.973,.137)),1.277],
+            [*(p+v(.473*i,6.388,-.529)),1.093],
+            [*(p+v(-.377*i,8.418,-.391)),.934],
+            [*(p+v(-.941*i,10.274,-1.409)),.379]],3.727+i,3,1.341*i)
+        moss(s,b,27+i,39,.493,1.671)
+        crown(s,p+v(-.941*i,10.274,-1.409),2.687,1.83,i*1.121,4.443+i)
+        q=p+v(1.59*i,8.31,2.987)
+        stem=wood(s,[[*(p+UP*3.27),1.035],[*(p+v(.99*i,5.274,1.644)),.871],
+                    [*(p+v(.827*i,6.848,2.657)),.68],[*q,.371]],2.366+i,2)
+        moss(s,stem,51.37+i,15,.281,2.871)
+        crown(s,q,2.17,1.711,.811+i*.73,17.215+i)
+        for j in range(4):
+            x=4.517-.223*j
+            bracket(s,v(x*i,1.12+.281*j,-.84+i*.34),pi-.45*i,.813-.086*j,j*.847)
+    s.group='64 Arch'
+    carrier=wood(s,[[-4.621,4.347,-.471,1.273],[-3.149,5.855,.183,1.097],
+         [-2.342,6.314,-.091,.89],[-1.12,6.824,-.361,.964],[.683,6.66,-.37,1.029],
+         [2.083,6.1,.04,1.103],[3.593,4.686,.65,1.174],[4.681,3.986,.658,1.131]],1.184,3,1.043)
+    moss(s,carrier,2.307,34,.471,1.281)
+    beam=wood(s,[[-4.457,4.762,-.017,1.16],[-3.161,6.168,1.682,1.04],[-1.281,6.981,2.091,1.17],
+         [.34,7.427,2.741,.916],[1.84,8.833,2.717,.842],[2.965,8.428,2.243,.931],[5.81,6.648,2.911,.363]],7.439,2,-1.139)
+    moss(s,beam,38.91,21,.381,1.5)
+    b=wood(s,[[.12,6.69,-.381,.81],[-1.731,7.426,-.698,.79],[-2.091,8.496,-1.621,.617],
+                [-1.72,9.962,-2.215,.511],[.531,10.812,-2.769,.261]],6.37,2,1.149)
+    crown(s,v(.531,10.812,-2.769),2.761,1.334,1.79,3.183)
+    crown(s,v(.529,8.976,2.363),3.18,1.891,.0,7.146)
+    for i in range(4):
+        a=i*2.176
+        q=v(-.68+.036*i,6.791,.049)
+        d=q+UP*(1.68+.63*sin(a))+arm(a)*1.411
+        wood(s,[[*q,.472],[*(mix(q,d,.642)+side(a)*.338),.361],[*d,.171]],a,1)
+        crown(s,d,1.834,1.29,a,1.251+i)
+    for i in range(s.n(22,10)):
+        c=.086+.83*i/s.n(22,10)
+        k=at(carrier,c,.49+.14*sin(1.273*i))
+        h=min(k[1]-3.89,2.24+.81*cos(i*5.432))
+        if h>.3:chain(s,k,h,1.713*i,.91+.434*sin(1.784*i)**2,i%3!=1)
+    for j,(p,q,h) in enumerate([
+        ((-3.196,5.856,.323),(.71,6.769,-.33),1.331),
+        ((.0,6.131,.0),(3.714,5.322,.177),1.027),
+        ((-4.287,8.37,-1.055),(-1.719,9.277,-2.064),2.97),
+        ((-1.73,9.759,-2.133),(3.717,9.122,-.37),2.21)]):
+        veil(s,np.asarray(p),np.asarray(q),h,14.357+j,1.356,j>1)
+def make(name,low):
+    s=Quarry(low,16)
+    if name=='Elder':elder(s)
+    elif name=='Vault':vault(s)
+    elif name in ('Coil','Spore'):
+        import Fringe
+        if name=='Coil':Fringe.coil(s)
+        else:Fringe.spore(s)
+    elif name in ('Slate','Lichen','Spring'):
+        import Thermal
+        if name=='Spring':Thermal.make(s)
+        else:Thermal.moraine(s,name=='Slate')
+    else:raise ValueError(name)

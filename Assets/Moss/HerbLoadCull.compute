@@ -1,0 +1,33 @@
+#pragma kernel Select
+#define HERB_SPLIT 1
+#define HERB_OCCLUDE 1
+StructuredBuffer<float> _GroundLimit;
+float _BladeOffset;
+float4 _BladeGrid,_BladeForward,_BladeRight,_BladeUp;
+// The projection is centered, perspective, and rendered into a D3D11 target.
+// For a bounding sphere use its enclosing camera-aligned cube. Expand one
+// pixel in all four directions, and leave large nearby objects untouched.
+bool hiddenByLand(float3 ray,float radius){
+    float depth=dot(ray,_BladeForward.xyz);
+    float r=radius+.036;
+    float closest=depth-r;
+    if(closest<.25||r*_BladeRight.w>52.*closest)return false;
+    float2 position=float2(dot(ray,_BladeRight.xyz),dot(ray,_BladeUp.xyz));
+    float2 low=position-r,high=position+r;
+    float2 start=_BladeGrid.xy*.5;
+    float2 span=float2(_BladeRight.w,_BladeUp.w);
+    low=start+span*min(low/closest,low/(depth+r))-1.;
+    high=start+span*max(high/closest,high/(depth+r))+1.;
+    if(any(high<0)||any(low>=_BladeGrid.xy))return false;
+    int2 a=(int2)max(floor(low/16.),0.);
+    int2 b=(int2)min(floor(high/16.),_BladeGrid.zw-1.);
+    // The finite projection is A/depth + B. Use the nearest conservative
+    // extent, plus an additional safety margin toward the viewer.
+    float bound=_BladeForward.w/(closest-.08)+_BladeOffset;
+    [loop] for(int y=a.y;y<=b.y;y++){
+        [loop] for(int x=a.x;x<=b.x;x++)
+            if(_GroundLimit[y*(int)_BladeGrid.z+x]<=bound)return false;
+    }
+    return true;
+}
+#include "HerbLoadSelect.hlsl"

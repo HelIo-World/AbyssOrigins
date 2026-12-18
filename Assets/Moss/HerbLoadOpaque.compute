@@ -1,0 +1,4 @@
+#pragma kernel Select
+#define HERB_SPLIT 1
+#define HERB_OPAQUE_LIST 1
+#include "HerbLoadSelect.hlsl"

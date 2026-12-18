@@ -1,0 +1,229 @@
+#pragma kernel Sow
+#pragma kernel Thickets
+#pragma kernel Scatter
+// A seed depends on its world patch, species and fixed 8x8 sub-grid,
+// never on the ring-buffer slot, simulation frame or rendering order.
+// Exposed constants keep the same layout in a D3D11 off-screen test.
+float4 _Edges[6];
+float4 _Observer;
+float4 _Walking;
+float4 _Stops;                 // detailed, folded, disappear, candidates/axis
+int _StartCell;
+int _Family;
+float _Hour;
+int _Changes;
+StructuredBuffer<float4> _Land;
+StructuredBuffer<float4> _Cells;
+struct Sprout {float4 root;float4 pose;};
+AppendStructuredBuffer<Sprout> _Precise;
+AppendStructuredBuffer<Sprout> _Simple;
+AppendStructuredBuffer<Sprout> _Slight;
+
+StructuredBuffer<float4> _Updates;
+RWStructuredBuffer<float4> _TargetSoil;
+[numthreads(64,1,1)]
+void Scatter(uint3 i:SV_DispatchThreadID){
+    if(i.x>=(uint)_Changes)return;
+    float4 sampleIn=_Updates[i.x];
+    _TargetSoil[(uint)sampleIn.w]=float4(sampleIn.xyz,0.);
+}
+
+uint mixBits(uint a){
+    a^=a>>16;
+    a*=0x7feb352du;
+    a^=a>>15;
+    a*=0x846ca68bu;
+    return a^(a>>16);
+}
+float rnd(uint a){return float(a>>8)*(1./16777216.);}
+float2 pair(uint a){return (float2(a&65535u,a>>16)+.5)*(1./65536.);}
+float patch(float2 p){
+    return saturate(.47+.239*sin(p.x*.63+p.y*1.16+.83*sin(p.y*2.4))+
+        .175*cos(.86*p.y-1.53*p.x)+.114*sin(3.92*p.x+5.01*p.y));
+}
+float planting(int kind,int site,float belt,float wet){
+    if(site==10)return 0.; // Salt and spray leave the lip bare.
+    bool grove=(site==2||site==3),garden=(site==7),shade=(site==8||site==5);
+    float carpet=smoothstep(.14,.76,belt),scatter=smoothstep(.4,.87,belt);
+    float cool=saturate(1.-abs(belt-.43)*4.12);
+    float density=0;
+    if(kind==0){
+        // Bare stone at each end; pale wet grass groups at the ice.
+        if(grove)density=.72+.28*carpet;
+        else if(site==4||garden)density=.65+.31*carpet;
+        else if(site==8)density=.16+.71*carpet;
+        else if(site==1)density=.063+.37*scatter;
+        else if(site==9)density=.054+.46*scatter;
+        else if(site==10||site==5)density=.018*scatter;
+        else density=.019+.143*scatter;
+    }else if(kind==1){
+        if(garden)density=.061+.927*smoothstep(.201,.713,belt);
+        else if(site==4)density=.061+.71*scatter;
+        else if(grove)density=.002+(site==3?.114:.047)*scatter;
+    }else if(kind==2){
+        density=grove?.573+.35*carpet:(site==4||garden)?.31+.305*carpet:
+            site==8?.12+.32*carpet:(site==9?.19:.053)*carpet;
+    }else if(kind==3){
+        if(grove||garden||site==4||site==8)density=.002+.164*scatter*scatter;
+    }else if(kind==4){
+        if(garden||site==4)density=.009+.143*cool;
+        else if(grove)density=.028*scatter;
+    }else if(kind==5){
+        density=grove?.035+.193*carpet*carpet:shade?.165*scatter:site==4?.044*cool:
+            site==9?.041*scatter:.008*scatter;
+    }else if(kind==6){
+        density=grove?.010+.113*scatter:site==4?.021*scatter:
+            site==8?.009+.076*scatter:site==5?.026*scatter:.003*scatter;
+    }else if(kind==7){
+        density=grove?.0018+.031*cool*cool:shade?.002+.071*cool*cool:
+            (site==6||site==9)?.014*scatter:0.;
+    }else{
+        if(garden)density=.116;
+        else if(site==4||grove)density=.019;
+    }
+    return density*wet;
+}
+float heightFactor(int kind,float seed,float patch,int site){
+    if(kind==0)return (.632+.54*seed+.268*patch)*(site==7?.872:site>=9?.65:1.);
+    if(kind==1)return (.63+.494*seed+.244*patch)*(site==7?.936:1.);
+    if(kind==2)return (.62+.39*seed+.358*patch)*(site>=8?.799:.97);
+    if(kind==3)return .71+.54*seed;
+    if(kind==4)return .73+.52*seed;
+    if(kind==5)return .44+.51*seed;
+    if(kind==6)return .23+.41*seed;
+    if(kind==7)return .21+.53*seed;
+    return .628+.58*seed;
+}
+// Each complete 1m region has exactly one 1/64 survivor, four 1/16
+// survivors and sixteen 1/4 survivors. The widening of the distant blades
+// is performed in the vertex shader. Reduced populations have hard maxima.
+uint2 election(uint2 group,uint salt){
+    uint q=mixBits(group.x*0x8da6b343u^group.y*0xd8163841u^salt);
+    return uint2(q,q>>15)&1u;
+}
+uint2 familyRank(uint2 key){
+    // Choose one survivor per 2x2, then one per four winners, then one per
+    // sixteen. A single offset per metre would stamp little rows of flowers.
+    uint2 rank=(key^election(key>>1,0x782abda5u))&1u;
+    rank|=(((key>>2)^election(key>>3,0x85f0c2f3u))&1u)<<2;
+    rank|=(((key>>1)^election(key>>2,0x2cf7a42du))&1u)<<1;
+    return rank;
+}
+float retention(uint2 code,float dist,float seed,bool star){
+    float fade=1.;
+    if(any(code&1u)){
+        float edge=star?13.:12.;
+        fade=1.-smoothstep(edge-3.17+seed*1.62,edge-.62+seed*.62,dist);
+    }else if(star&&any(code&3u)){
+        fade=1.-smoothstep(17.+seed*2.,22.+seed,dist);
+    }else if(star&&any(code&7u)){
+        fade=1.-smoothstep(32.+seed*4.,39.+seed*3.,dist);
+    }
+    return fade;
+}
+void plant(uint cellId,uint2 lane,bool dense){
+    float4 bed=_Cells[_StartCell+cellId];
+    uint2 coord=(uint2)(int2)(bed.xy*_Stops.w*.25)+lane;
+    int kind=_Family;
+    uint h=mixBits(coord.x*0x94d049bbu^coord.y*0x369dea0fu^(uint)kind*0x9e3779b1u^0xf1202d5bu);
+    float2 offset=pair(h);
+    float2 within=(float2(lane)+.031+.938*offset)/_Stops.w;
+    float2 xz=bed.xy+4.*within;
+    float2 sight=xz-_Observer.xz;
+    float flat2=dot(sight,sight);
+    if(flat2>=_Stops.z*_Stops.z)return;
+    uint2 code=0;
+    if(dense&&kind<2&&flat2>81.)code=familyRank(coord);
+    if(dense&&kind<2&&flat2>=144.){
+        if((kind==0||flat2>=169.)&&any(code&1u))return;
+        if(kind==1&&flat2>=529.&&any(code&3u))return;
+        if(kind==1&&flat2>=1764.&&any(code&7u))return;
+    }
+    uint order=(uint)bed.w;
+    float2 tile=within*order;
+    uint2 uv=(uint2)tile;
+    float2 u=frac(tile);
+    uint first=(uint)bed.z+uv.x+uv.y*(order+1u);
+    float4 a=_Land[first],b=_Land[first+1],c=_Land[first+order+1],d=_Land[first+order+2];
+    if(min(min(a.z,b.z),min(c.z,d.z))<.5)return;
+    float lo=min(min(a.x,b.x),min(c.x,d.x)),hi=max(max(a.x,b.x),max(c.x,d.x));
+    if(hi-lo>4.7/bed.w+.096)return;
+    float2 soil=lerp(lerp(a.xy,b.xy,u.x),lerp(c.xy,d.xy,u.x),u.y);
+    int site=(int)(u.y>.5?(u.x>.5?d.z:c.z):(u.x>.5?b.z:a.z));
+    float3 seed=float3(xz.x,soil.x,xz.y);
+    float dist=length(seed-_Observer.xyz);
+    float end=kind==1&&site!=7?25.7:_Stops.z;
+    if(dist>=end)return;
+
+    uint choice=mixBits(h^0xc29cb3c5u);
+    float belt=patch(xz);
+    if(site==7){
+        // Meadow blooms follow loose ridges of damp ground, leaving narrow
+        // emerald breaks between broad bands of white.
+        float drift=.49+.241*sin(xz.x*.371+xz.y*.229+.377*sin(xz.y*1.76))+
+            .192*sin(xz.y*.749+.071*xz.x)+.139*cos(xz.x*.938-xz.y*.374);
+        float mass=.49+.264*sin(xz.x*.129+xz.y*.165+.532*sin(.218*xz.y))+
+            .211*sin(xz.y*.112-.154*xz.x);
+        belt=saturate(.491+(belt-.48)*.516+(drift-.49)*.508+(mass-.49)*.537);
+    }
+    if(rnd(choice)>=planting(kind,site,belt,soil.y))return;
+    float2 curl=pair(mixBits(h^0xfac18765u));
+    float tint=rnd(mixBits(h^0x3289411du));
+    float fade=1.-smoothstep(end*(.71+.107*curl.y),end,dist);
+    if(dense&&kind<2){
+        if(flat2<=81.&&dist>8.81)code=familyRank(coord);
+        fade*=retention(code,dist,tint,kind==1);
+    }
+    if(fade<.024)return;
+    float extent=heightFactor(kind,curl.x,belt,site);
+    float2 grade=-.25*bed.w*float2(lerp(b.x-a.x,d.x-c.x,u.y),lerp(c.x-a.x,d.x-b.x,u.x));
+    float3 up=normalize(float3(grade.x,1,grade.y));
+    float slope=kind==0||kind==2?.73:kind==7?.275:.42;
+    float2 tilt=up.xz*slope+(curl-.5)*(kind==1?.26:.18);
+    seed.y-=.006+.019*(1.-up.y);
+    if(kind==8){
+        float phase=6.283185*curl.x;
+        float t=frac(tint-_Hour*(.054+.037*curl.y));
+        seed+=float3(.72*sin(.853*_Hour+phase)+.163*sin(1.73*_Hour+seed.z),
+            .059+3.27*t,.57*sin(.592*_Hour+phase*.83));
+        tilt=float2(cos(phase+_Hour*1.723),sin(.603*_Hour+phase))*.627;
+        fade*=smoothstep(0.,.086,t)*(1.-smoothstep(.778,1.,t));
+        fade*=smoothstep(.371,1.24,distance(seed,_Observer.xyz));
+    }else if(kind>1){
+        float3 feet=seed-_Walking.xyz;
+        float weight=1.-smoothstep(.12,.392+extent*.18,length(feet));
+        fade*=1.-weight*.637;
+    }
+    // Keep a small corridor between the shoulder and the lens. A fern or
+    // fleshy bud need only dip as the camera grazes it. Use one number per
+    // plant and a smooth falloff to keep the petals and stems together.
+    if(dist<6.1&&kind!=8){
+        float3 axisToHero=_Walking.xyz+float3(0,.704,0)-_Observer.xyz;
+        float t=saturate(dot(seed-_Observer.xyz,axisToHero)/max(.01,dot(axisToHero,axisToHero)));
+        float3 foot=_Observer.xyz+t*axisToHero-seed;
+        float high=(kind==6||kind==7?1.48:kind==1?.46:kind==0?.33:.674)*extent;
+        float radius=(kind==6||kind==7?.615:.379)*extent;
+        float align=1.-smoothstep(radius*.14,radius+.28,length(foot.xz));
+        float clearance=saturate((foot.y-.205)/max(.19,high));
+        fade*=lerp(1.,lerp(.091,1.,clearance),align*(1.-smoothstep(.83,1.,t))*smoothstep(-.21,.06,foot.y));
+    }
+    float bound=(kind==6||kind==7)?1.22:kind==0?.28:kind==1?.49:.63;
+    [unroll]for(int j=0;j<6;j++)if(dot(float4(seed,1.),_Edges[j]) < -bound)return;
+    if(fade<.012)return;
+    float roll=rnd(mixBits(h^0xc97bf051u));
+    Sprout sprout;
+    sprout.root=float4(seed,extent*fade);
+    sprout.pose=float4(tilt,roll,(float)site+.99*(.748*tint+.252*belt));
+    float zone=lerp(.899,1.101,rnd(mixBits(h^0x7f457c15u)));
+    if(dist<_Stops.x*zone)_Precise.Append(sprout);
+    else if(dist<_Stops.y*zone)_Simple.Append(sprout);
+    else _Slight.Append(sprout);
+}
+[numthreads(8,8,1)]
+void Sow(uint3 group:SV_GroupID,uint3 worker:SV_GroupThreadID){
+    plant(group.x,group.yz*8u+worker.xy,true);
+}
+[numthreads(8,8,1)]
+void Thickets(uint3 group:SV_GroupID,uint3 worker:SV_GroupThreadID){
+    plant(group.x,worker.xy,false);
+}

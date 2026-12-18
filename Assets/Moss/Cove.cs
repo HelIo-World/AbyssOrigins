@@ -1,0 +1,47 @@
+using UnityEngine;
+
+// A projected coverage test with a small transition zone for the reflected pass. The first
+// plane holds low estimates, the next holds filtered surface heights. The bank points
+// follow. Untracked cameras and invalid data always draw.
+public static class Cove {
+    public static float Estimate(Camera camera,TextAsset coverage){
+        if(!camera||camera.orthographic||!coverage)return 1f;
+        var t=camera.transform;
+        Vector3 eye=t.position,z=t.forward,x=t.right,y=t.up;
+        if(Mathf.Max(Mathf.Abs(eye.x),Mathf.Abs(eye.z))>24||eye.y<.27f)return 1f;
+        var a=coverage.GetData<float>();
+        const int detail=256*256,water=detail+513*513;
+        if(a.Length<water+4)return 1f;
+        float fraction=0;
+        float v=Mathf.Tan(camera.fieldOfView*.5f*Mathf.Deg2Rad),u=camera.aspect*v;
+        for(int k=water;k+3<a.Length;k+=4){
+            if(a[k+3]==0)continue;
+            Vector3 b=new Vector3(a[k],a[k+1],a[k+2]);
+            Vector3 delta=b-eye;
+            float d=Vector3.Dot(delta,z);
+            if(d<-.22f||d>camera.farClipPlane+1||
+                Mathf.Abs(Vector3.Dot(delta,x))>d*u+.174f||
+                Mathf.Abs(Vector3.Dot(delta,y))>d*v+.084f)continue;
+            // Work from the viewer outwards. Only a definitely higher
+            // patch of ground can reject a sample of the water footprint.
+            bool blocked=false;
+            Vector3 step=delta*(.311f/Mathf.Max(.25f,Mathf.Abs(delta.x)+Mathf.Abs(delta.z)));
+            Vector3 p=eye+step;
+            for(int j=1;j<=105&&Vector3.Dot(b-p,delta)>0;j++,p+=step){
+                int ix=(int)(p.x*4+128),iz=(int)(p.z*4+128);
+                if((uint)ix>255u||(uint)iz>255u)break;
+                int fx=(int)(p.x*8+256.5f),fz=(int)(p.z*8+256.5f);
+                if((uint)fx>512u||(uint)fz>512u)break;
+                if(a[iz*256+ix]>p.y+.026f||a[detail+fz*513+fx]>p.y+.014f){blocked=true;break;}
+            }
+            if(!blocked){
+                // Estimate the projected area of each sample, including foreshortening.
+                float dz=Mathf.Max(.16f,d);
+                fraction+=.246f*.18f*Mathf.Abs(eye.y-b.y)/(4*v*u*dz*dz*dz);
+                if(fraction>=.0105f)return 1f;
+            }
+        }
+        return Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(.0042f,.0105f,fraction));
+    }
+}
+

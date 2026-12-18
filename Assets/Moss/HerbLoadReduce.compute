@@ -1,0 +1,25 @@
+#pragma kernel Reduce
+// Editor probe for the D3D11 4x MSAA target. The smallest reversed depth
+// is the farthest sample. Even one background sample leaves the tile open.
+Texture2DMS<float,4> _TerrainSamples;
+RWStructuredBuffer<float> _Farthest;
+float4 _BladeGrid;
+groupshared uint endOfTile;
+[numthreads(8,8,1)]
+void Reduce(uint3 group:SV_GroupID,uint3 threadID:SV_GroupThreadID,uint index:SV_GroupIndex){
+    if(index==0)endOfTile=asuint(1.);
+    GroupMemoryBarrierWithGroupSync();
+    float z=1.;
+    int2 begin=int2(16*group.xy+2*threadID.xy);
+    [unroll] for(int j=0;j<2;j++)
+    [unroll] for(int i=0;i<2;i++){
+        int2 p=begin+int2(i,j);
+        if(all(p<(int2)_BladeGrid.xy)){
+            [unroll]for(int sampleID=0;sampleID<4;sampleID++)
+                z=min(z,_TerrainSamples.Load(p,sampleID));
+        }
+    }
+    InterlockedMin(endOfTile,asuint(z));
+    GroupMemoryBarrierWithGroupSync();
+    if(index==0)_Farthest[group.y*(uint)_BladeGrid.z+group.x]=asfloat(endOfTile);
+}

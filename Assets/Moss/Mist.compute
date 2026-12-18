@@ -1,0 +1,88 @@
+#pragma kernel Integrate
+// The 3D table stores cumulative in-scattering and transmittance along the
+// camera frustum. Coordinates are linear along each screen axis, quadratic
+// along view depth. There is no screen-space radial light mask.
+float _MossTime;
+#include "Lightwell.hlsl"
+float4 _AirParams;
+RWTexture3D<float4> _Cumulative;
+float canopy(float3 p){
+    float2 t=roofCoord(p);
+    float h=roofHeight(t);
+    return smoothstep(-.073,.494,p.y-h);
+}
+float shadowedMantle(float sky,float high,float zone){
+    return zone*(.46+.54*high)*(.39+.61*saturate(sky));
+}
+[numthreads(8,8,1)]
+void Integrate(uint3 id:SV_DispatchThreadID){
+    if(any(id.xy>=(uint2)_VeilSize.xy))return;
+    float2 screen=(id.xy+.5)/_VeilSize.xy*2.-1.;
+    float3 path=_MeadowZ.xyz+_MeadowX.xyz*screen.x+_MeadowY.xyz*screen.y;
+    float3 eye=_MeadowEye.xyz;
+    float stride=length(path);
+    float3 forward=path/stride;
+    float3 L=float3(.3367,.9272,-.1642);
+    float alignment=dot(L,forward);
+    float phase=.713+.511*alignment+.147*alignment*alignment+1.58*pow(saturate(alignment),12.);
+    float3 total=0;
+    float trans=1;
+    float last=0.;
+    float2 phaseWalk=float2(.025,.017)*_MossTime;
+    [loop]for(uint plane=0;plane<(uint)_VeilSize.z;plane++){
+        float h=(plane+.5)/_VeilSize.z;
+        float stop=h*h*_VeilSize.w;
+        float d=(last+stop)*.5;
+        float dl=(stop-last)*stride;
+        last=stop;
+        float3 p=eye+d*path;
+        float3 toSpring=p-float3(-10.71,.195,20.627);
+        float2 drift=toSpring.xz+float2(-.51,.34)*toSpring.y;
+        float4 plume=tap(float2(p.x*.074+p.z*.046,p.y*.102+p.z*.025)-phaseWalk*float2(.62,1.),2.1);
+        float tumble=saturate(.41*plume.x+.485*plume.g+.16*plume.b);
+        float boil=exp2(-(.293*dot(drift,drift)+1.76*toSpring.y*toSpring.y))*(.41+1.04*tumble);
+        float mist=exp2(-(.062*dot(drift,drift)+.514*abs(toSpring.y)*abs(toSpring.y)))*(.21+.79*tumble);
+        float fog=exp2(-.2*max(p.y-.47,0.));
+        float high=smoothstep(1.8,17.,p.y);
+        float far=smoothstep(2.1,23.,d*stride);
+        float air=(.0098+.011*far+.0093*high)*(.82+.41*plume.x);
+        // A quiet foreground keeps the nearest expression and the flower stamens legible.
+        air*=smoothstep(.241,5.71,d*stride);
+        float surface=.0097*fog*smoothstep(2.,19.,d*stride)*(.291+.762*tumble);
+        float vapour=(_AirParams.z*.533*boil+.091*mist*_AirParams.z);
+        float glade=_Relight.z;
+        float nearFog=1.-smoothstep(1.04,2.8,p.y);
+        float crosswind=.22*plume.b+.52*plume.r+.29*plume.g;
+        float curtain=smoothstep(.358,.759,crosswind);
+        float basin=smoothstep(4.5,18.,p.z+.335*p.x)*nearFog;
+        float depthBand=smoothstep(3.4,16.,d*stride);
+        air*=1.+glade*(-.278+.42*high+.233*curtain*far);
+        surface+=glade*(.019+.026*curtain)*basin*depthBand;
+        vapour*=1.-glade*.215;
+        float sigma=max(0.,(air+surface+vapour)*_AirParams.x);
+        float sky=visibility(p).x;
+        float through=canopy(p);
+        float penumbra=through*sunspells(p,L);
+        float depth=smoothstep(19.,56.,d);
+        float3 ambient=lerp(float3(.009,.155,.171),float3(.058,.314,.335),saturate(.33*far+.47*high+.6*sky));
+        ambient+=depth*float3(.134,.149,.119);
+        float3 sun=phase*float3(.544,1.066,.774)*penumbra*_AirParams.y;
+        sun*=.773+.594*high+.23*sky;
+        float key=smoothstep(.251,.868,penumbra);
+        float zone=smoothstep(3.6,19.,d*stride);
+        float amber=glade*key*zone;
+        sun*=lerp(1.,float3(1.467,1.052,.945)*(.746+.74*key+.346*high),glade);
+        sun+=amber*float3(.141,.228,.145)*(.3+.7*curtain);
+        ambient*=lerp(1.,float3(.879,.943,1.061),glade*(1.-key));
+        ambient+=glade*float3(.021,.085,.069)*basin;
+        float halo=shadowedMantle(sky,high,zone);
+        ambient+=glade*halo*float3(.048,.119,.094);
+        float3 spray=float3(.582,.884,.781)+.73*sun;
+        float3 tint=lerp(ambient+sun,spray,vapour/max(.0001,air+surface+vapour));
+        float loss=1.-exp(-sigma*dl);
+        total+=tint*loss*trans;
+        trans*=1.-loss;
+        _Cumulative[uint3(id.xy,plane)]=float4(total,trans);
+    }
+}
+

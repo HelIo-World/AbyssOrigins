@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 400" width="1200" height="400" role="img" aria-labelledby="title desc">
+<title id="title">Abyss Origins · Fourth layer route</title>
+<desc id="desc">Depth plotted against route coordinate for all 27 stops, from the Great Fault at 6920 metres to the Sea of Corpses at 12020 metres.</desc>
+<defs>
+<linearGradient id="sky" x2="0" y2="1"><stop stop-color="#183a3b"/><stop offset="1" stop-color="#101e2d"/></linearGradient>
+<linearGradient id="rock" x2="0" y2="1"><stop stop-color="#569580"/><stop offset="1" stop-color="#294254"/></linearGradient>
+</defs>
+<rect width="1200" height="400" rx="16" fill="url(#sky)"/>
+<g font-family="Segoe UI,Arial,sans-serif" fill="#eff4de">
+<text x="36" y="51" font-size="27" font-weight="bold" letter-spacing="4">ABYSS ORIGINS</text>
+<text x="1150" y="50" text-anchor="end" font-size="15" letter-spacing="3" fill="#c1e6d8">LAYER 04  /  ROUTE PROFILE</text>
+<path d="M95 101 H96 Q96 101 97 101 L114 104 Q115 104 116 104 H117 L117 104 H117 Q118 104 119 105 L126 106 Q126 106 127 106 H128 L128 106 H128 Q129 106 130 106 L137 108 Q138 108 138 108 H139 L139 108 H140 Q141 108 142 108 L149 109 Q149 109 150 109 H151 L151 109 H152 Q152 109 153 109 L159 109 Q160 109 161 109 H162 L162 109 H163 Q164 109 164 109 L169 109 Q170 109 171 109 H171 L171 109 H172 Q173 109 174 109 L178 109 Q179 109 179 109 H181 L181 109 H183 Q183 109 184 109 L186 109 Q186 109 187 109 H190 L190 109 H194 Q194 109 195 109 L240 121 Q240 121 241 121 H242 L242 121 H244 Q245 121 245 121 L283 130 Q284 131 284 131 H285 L285 131 H287 Q287 131 288 131 L323 139 Q324 140 324 140 H326 L326 140 H327 Q328 140 329 140 L361 149 Q362 149 362 149 H364 L364 149 H365 Q366 149 366 149 L396 158 Q396 158 397 158 H398 L398 158 H399 Q400 158 401 158 L430 167 Q431 167 432 167 H434 L434 167 H436 Q437 167 437 168 L484 181 Q484 181 485 181 H486 L486 181 H487 Q488 181 489 181 L509 188 Q510 188 510 188 H512 L512 188 H513 Q514 188 514 188 L529 192 Q530 192 531 192 H535 L535 192 H538 Q539 192 540 193 L618 211 Q619 211 619 211 H621 L621 211 H622 Q623 211 623 211 L668 222 Q668 222 669 222 H670 L670 222 H671 Q672 222 672 222 L725 234 Q726 234 726 234 H729 L729 234 H731 Q732 234 733 234 L811 252 Q812 252 813 252 H814 L814 252 H815 Q816 252 817 253 L884 269 Q885 269 885 269 H886 L886 269 H887 Q888 269 889 269 L968 287 Q969 287 969 287 H971 L971 287 H972 Q972 287 973 288 L1059 308 Q1060 308 1061 308 H1062 L1062 308 H1063 Q1064 308 1065 308 L1137 324 Q1138 324 1138 324 H1139 L1139 324 H1141 Q1141 324 1142 324 L1147 325 Q1148 325 1149 325 H1150 V352H95Z" fill="url(#rock)" opacity=".50"/>
+<path d="M85 104H1155" stroke="#b2dcca" stroke-opacity=".21" stroke-dasharray="3 6"/><text x="73" y="109" text-anchor="end" fill="#acd0c6" font-size="16">7000</text>
+<path d="M85 148H1155" stroke="#b2dcca" stroke-opacity=".21" stroke-dasharray="3 6"/><text x="73" y="153" text-anchor="end" fill="#acd0c6" font-size="16">8000</text>
+<path d="M85 192H1155" stroke="#b2dcca" stroke-opacity=".21" stroke-dasharray="3 6"/><text x="73" y="197" text-anchor="end" fill="#acd0c6" font-size="16">9000</text>
+<path d="M85 236H1155" stroke="#b2dcca" stroke-opacity=".21" stroke-dasharray="3 6"/><text x="73" y="241" text-anchor="end" fill="#acd0c6" font-size="16">10000</text>
+<path d="M85 280H1155" stroke="#b2dcca" stroke-opacity=".21" stroke-dasharray="3 6"/><text x="73" y="285" text-anchor="end" fill="#acd0c6" font-size="16">11000</text>
+<path d="M85 324H1155" stroke="#b2dcca" stroke-opacity=".21" stroke-dasharray="3 6"/><text x="73" y="329" text-anchor="end" fill="#acd0c6" font-size="16">12000</text>
+<path d="M95 101 H96 Q96 101 97 101 L114 104 Q115 104 116 104 H117 L117 104 H117 Q118 104 119 105 L126 106 Q126 106 127 106 H128 L128 106 H128 Q129 106 130 106 L137 108 Q138 108 138 108 H139 L139 108 H140 Q141 108 142 108 L149 109 Q149 109 150 109 H151 L151 109 H152 Q152 109 153 109 L159 109 Q160 109 161 109 H162 L162 109 H163 Q164 109 164 109 L169 109 Q170 109 171 109 H171 L171 109 H172 Q173 109 174 109 L178 109 Q179 109 179 109 H181 L181 109 H183 Q183 109 184 109 L186 109 Q186 109 187 109 H190 L190 109 H194 Q194 109 195 109 L240 121 Q240 121 241 121 H242 L242 121 H244 Q245 121 245 121 L283 130 Q284 131 284 131 H285 L285 131 H287 Q287 131 288 131 L323 139 Q324 140 324 140 H326 L326 140 H327 Q328 140 329 140 L361 149 Q362 149 362 149 H364 L364 149 H365 Q366 149 366 149 L396 158 Q396 158 397 158 H398 L398 158 H399 Q400 158 401 158 L430 167 Q431 167 432 167 H434 L434 167 H436 Q437 167 437 168 L484 181 Q484 181 485 181 H486 L486 181 H487 Q488 181 489 181 L509 188 Q510 188 510 188 H512 L512 188 H513 Q514 188 514 188 L529 192 Q530 192 531 192 H535 L535 192 H538 Q539 192 540 193 L618 211 Q619 211 619 211 H621 L621 211 H622 Q623 211 623 211 L668 222 Q668 222 669 222 H670 L670 222 H671 Q672 222 672 222 L725 234 Q726 234 726 234 H729 L729 234 H731 Q732 234 733 234 L811 252 Q812 252 813 252 H814 L814 252 H815 Q816 252 817 253 L884 269 Q885 269 885 269 H886 L886 269 H887 Q888 269 889 269 L968 287 Q969 287 969 287 H971 L971 287 H972 Q972 287 973 288 L1059 308 Q1060 308 1061 308 H1062 L1062 308 H1063 Q1064 308 1065 308 L1137 324 Q1138 324 1138 324 H1139 L1139 324 H1141 Q1141 324 1142 324 L1147 325 Q1148 325 1149 325 H1150 " fill="none" stroke="#ebd5a0" stroke-width="3" stroke-linejoin="round"/>
+<circle cx="95" cy="101" r="4" stroke="#102f36" stroke-width="1.5" fill="#ffdd99"><title>1. 大断层 · 末端 · 6920 m</title></circle>
+<circle cx="117" cy="104" r="4" stroke="#102f36" stroke-width="1.5" fill="#ffdd99"><title>2. 四层界口 · 7000 m</title></circle>
+<circle cx="128" cy="106" r="4" stroke="#102f36" stroke-width="1.5" fill="#ffdd99"><title>3. 扁蔓鱿产卵地 · 7040 m</title></circle>
+<circle cx="139" cy="108" r="4" stroke="#102f36" stroke-width="1.5" fill="#ffdd99"><title>4. 扁蔓群落 · 7080 m</title></circle>
+<circle cx="151" cy="109" r="4" stroke="#102f36" stroke-width="1.5" fill="#ffdd99"><title>5. 棘刺带 · 7100 m</title></circle>
+<circle cx="162" cy="109" r="4" stroke="#102f36" stroke-width="1.5" fill="#ffdd99"><title>6. 巨人之杯 · 7100 m</title></circle>
+<circle cx="171" cy="109" r="4" stroke="#102f36" stroke-width="1.5" fill="#ffdd99"><title>7. 雾岬 · 7100 m</title></circle>
+<circle cx="181" cy="109" r="4" stroke="#102f36" stroke-width="1.5" fill="#ffdd99"><title>8. 老兽秘汤 · 7100 m</title></circle>
+<circle cx="190" cy="109" r="4" stroke="#102f36" stroke-width="1.5" fill="#ffdd99"><title>9. 娜娜奇的隐居处 · 7100 m</title></circle>
+<circle cx="242" cy="121" r="4" stroke="#102f36" stroke-width="1.5" fill="#ffdd99"><title>10. 万年浪峰 · 7370 m</title></circle>
+<circle cx="285" cy="131" r="4" stroke="#102f36" stroke-width="1.5" fill="#ffdd99"><title>11. 涉水杯 · 7595 m</title></circle>
+<circle cx="326" cy="140" r="4" stroke="#102f36" stroke-width="1.5" fill="#ffdd99"><title>12. 酸瀑 · 7800 m</title></circle>
+<circle cx="364" cy="149" r="4" stroke="#102f36" stroke-width="1.5" fill="#ffdd99"><title>13. 黏云 · 8010 m</title></circle>
+<circle cx="398" cy="158" r="4" stroke="#102f36" stroke-width="1.5" fill="#ffdd99"><title>14. 钢化石群 · 8220 m</title></circle>
+<circle cx="434" cy="167" r="4" stroke="#102f36" stroke-width="1.5" fill="#ffdd99"><title>15. 死晶洞 · 8430 m</title></circle>
+<circle cx="486" cy="181" r="4" stroke="#102f36" stroke-width="1.5" fill="#ffdd99"><title>16. 螺旋冰柱 · 8740 m</title></circle>
+<circle cx="512" cy="188" r="4" stroke="#102f36" stroke-width="1.5" fill="#ffdd99"><title>17. 花海崖门 · 8900 m</title></circle>
+<circle cx="535" cy="192" r="4" stroke="#102f36" stroke-width="1.5" fill="#ffdd99"><title>18. 不屈花园 · 9000 m</title></circle>
+<circle cx="621" cy="211" r="4" stroke="#102f36" stroke-width="1.5" fill="#ffdd99"><title>19. 光井岩桥 · 9430 m</title></circle>
+<circle cx="670" cy="222" r="4" stroke="#102f36" stroke-width="1.5" fill="#ffdd99"><title>20. 垂根径 · 9670 m</title></circle>
+<circle cx="729" cy="234" r="4" stroke="#102f36" stroke-width="1.5" fill="#ffdd99"><title>21. 歪石柱之森 · 9950 m</title></circle>
+<circle cx="814" cy="252" r="4" stroke="#102f36" stroke-width="1.5" fill="#ffdd99"><title>22. 青片岩峡 · 10365 m</title></circle>
+<circle cx="886" cy="269" r="4" stroke="#102f36" stroke-width="1.5" fill="#ffdd99"><title>23. 岩帘栈道 · 10740 m</title></circle>
+<circle cx="971" cy="287" r="4" stroke="#102f36" stroke-width="1.5" fill="#ffdd99"><title>24. 喷气岩床 · 11160 m</title></circle>
+<circle cx="1062" cy="308" r="4" stroke="#102f36" stroke-width="1.5" fill="#ffdd99"><title>25. 霜脊 · 11620 m</title></circle>
+<circle cx="1139" cy="324" r="4" stroke="#102f36" stroke-width="1.5" fill="#ffdd99"><title>26. 五层界口 · 12000 m</title></circle>
+<circle cx="1150" cy="325" r="4" stroke="#102f36" stroke-width="1.5" fill="#ffdd99"><title>27. 亡骸之海 · 岸 · 12020 m</title></circle>
+<path d="M95 101v23" stroke="#efdaa7" stroke-width="1.4"/><circle cx="95" cy="101" r="5" fill="#fff1c1" stroke="#122c35" stroke-width="2"/><text x="95" y="144" text-anchor="start" font-weight="600" font-size="17">Great Fault</text>
+<path d="M190 109v-23" stroke="#efdaa7" stroke-width="1.4"/><circle cx="190" cy="109" r="5" fill="#fff1c1" stroke="#122c35" stroke-width="2"/><text x="190" y="76" text-anchor="middle" font-weight="600" font-size="17">Hideout</text>
+<path d="M434 167v23" stroke="#efdaa7" stroke-width="1.4"/><circle cx="434" cy="167" r="5" fill="#fff1c1" stroke="#122c35" stroke-width="2"/><text x="434" y="210" text-anchor="middle" font-weight="600" font-size="17">Crystal Cave</text>
+<path d="M535 192v-23" stroke="#efdaa7" stroke-width="1.4"/><circle cx="535" cy="192" r="5" fill="#fff1c1" stroke="#122c35" stroke-width="2"/><text x="535" y="159" text-anchor="middle" font-weight="600" font-size="17">Garden of Fortitude</text>
+<path d="M729 234v23" stroke="#efdaa7" stroke-width="1.4"/><circle cx="729" cy="234" r="5" fill="#fff1c1" stroke="#122c35" stroke-width="2"/><text x="729" y="277" text-anchor="middle" font-weight="600" font-size="17">Crooked Stone Forest</text>
+<path d="M1062 308v23" stroke="#efdaa7" stroke-width="1.4"/><circle cx="1062" cy="308" r="5" fill="#fff1c1" stroke="#122c35" stroke-width="2"/><text x="1062" y="351" text-anchor="middle" font-weight="600" font-size="17">Frost Rib</text>
+<path d="M1150 325v-23" stroke="#efdaa7" stroke-width="1.4"/><circle cx="1150" cy="325" r="5" fill="#fff1c1" stroke="#122c35" stroke-width="2"/><text x="1150" y="292" text-anchor="end" font-weight="600" font-size="17">Sea of Corpses</text>
+<g font-size="15" fill="#c2d9cf" letter-spacing="1.5"><text x="35" y="378">DEPTH (m)</text><text x="1150" y="378" text-anchor="end">27 STOPS  /  5,100 m DESCENT</text></g>
+</g></svg>
