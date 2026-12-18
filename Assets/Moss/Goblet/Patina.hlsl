@@ -1,5 +1,6 @@
 #ifndef MOSS_WATERSHED_PAINT
 #define MOSS_WATERSHED_PAINT
+#include "../FrondRib.hlsl"
 // Vertex swatches are scene-linear at this point. The two contact channels
 // are geometric visibility at two scales. No baked directional light.
 float4 gouacheAt(float2 uv){return SAMPLE_TEXTURE2D(_Bristles,sampler_Bristles,uv);}
@@ -13,6 +14,22 @@ float3 shadowHue(float3 paint,float3 n,float3 L,float shadow,float2 ao){
     fill+=.051*float3(.33,1.,.97)*saturate(-n.y);
     fill*=.62+.23*ao.x+.15*ao.y;
     return paint*fill;
+}
+// A cut of light along a folded blade. Hash the tuft in object space
+// so the shaded undersides stay in register with their illuminated tips.
+float bladeMark(float2 uv, float spread){
+    float2 tile=floor(uv);
+    float3 r=frac(float3(tile.xyx)*float3(.1031,.1030,.0973));
+    r+=dot(r,r.yzx+33.33);
+    float2 h=frac((r.xx+r.yz)*r.zy);
+    float2 p=frac(uv)-.5;
+    float a=(h.x-.5)*1.19;
+    p+=float2(p.y,-p.x)*a;
+    p.x+=.139*(p.y*p.y-.06)+.18*(h.y-.5);
+    float shape=abs(p.x)+(.262+.032*h.x)*abs(p.y)+p.y*p.y*.72;
+    float pen=1.-smoothstep(.173-spread,.264+spread,shape);
+    float edge=1.-smoothstep(.011,.067+spread,abs(p.x));
+    return pen*(.081+.168*h.x-.103*p.y+.068*edge-.16*sign(p.x)*saturate(13.*abs(p.x)));
 }
 float3 fallPaint(Screen i,float shadow,float3 paint){
     float t=_MossTime;
@@ -154,7 +171,8 @@ float3 warmRoom(float3 p,float3 n,float3 paint,float2 ao,float3 lit){
     float3 chalk=paint*local+lit*(.041+.069*saturate(1.-abs(p.z)*.23));
     return chalk+pool;
 }
-half4 deck(Screen i):SV_Target{
+half4 deck(Screen i,out uint mask:SV_Coverage):SV_Target{
+    mask=detailCoverage(i.swatch.a,i.pos.xy);
     waterLimit(i.coord);
     int id=(int)round(i.tex.z);
     float3 p=i.coord;
@@ -224,6 +242,23 @@ half4 deck(Screen i):SV_Target{
                     float lane=saturate(N.y)*(1.-smoothstep(.06,.28,q.y));
                     moorTint*=lerp(float3(1.061,1.007,.916),float3(1.129,1.153,.997),lane);
                     tint=lerp(tint,moorTint,.878);
+                }else if(i.tex.w< -5.5 && i.tex.w> -6.5){
+                    // The same mark follows both curved leaf cushions. Use
+                    // local coordinates, so the pigment stays pinned to the wood.
+                    float2 uv=float2(.91*q.x+.49*q.z, q.y-.42*q.x+.77*q.z);
+                    float4 bunch=gouacheAt(.667*uv+.106*detail.rb);
+                    float4 leaf=gouacheAt(uv*float2(2.19,2.91)+.081*bunch.bg);
+                    float etched=1.-smoothstep(.042,.239,length(fwidth(uv)));
+                    float fringe=smoothstep(.428,.689,.49*bunch.r+.321*leaf.b+.189*detail.r);
+                    float flake=smoothstep(.557,.791,.71*leaf.g+.29*bunch.a);
+                    float crease=1.-smoothstep(.024,.094,abs(.731*leaf.a+.269*bunch.a-.427));
+                    float2 blade=uv*float2(3.42,2.235)+.396*leaf.rg+.69*bunch.ga;
+                    float spread=length(fwidth(blade))*.486;
+                    float marks=bladeMark(blade,spread)+.763*bladeMark(blade.yx*float2(1.17,.911)+.387,spread);
+                    tint=i.swatch.rgb*(.772+.501*fringe+etched*(.34*flake-.127*crease+marks-.067));
+                    tint+=float3(.058,.091,.021)*etched*marks;
+                    tint+=float3(.026,.048,.009)*fringe*flake*(.36+.64*etched);
+                    extra+=tint*float3(.124,.173,.172)*(.6+.4*rim);
                 }else tint*=.681+.641*lichen+.163*smoothstep(.58,.75,fibres.z);
             }
             else if(id==101) tint=lerp(tint,float3(.161,.361,.109),.206*lichen);
@@ -245,13 +280,15 @@ half4 deck(Screen i):SV_Target{
                 tint*=.536+.493*flake.r+.57*streak.g-.271*bristle;
                 tint*=.62+.58*smoothstep(.232,.764,.53*detail.g+.47*streak.b);
             }
-            extra+=float3(.068,.13,.119)*pow(saturate(dot(H,N)),24.)*s*stain;
+            extra+=float3(.068,.13,.119)*pow(saturate(dot(H,N)),24.)*s*stain*
+                (id==103&&i.tex.w< -5.5?.211:1.);
             if(id==103 && i.tex.w>1.5)extra*=.196;
         } else if(id==104||id==105){
             float rib=1.-smoothstep(.023,.114,abs(i.tex.x));
             float longVeins=.5+.5*cos(45.*i.tex.y-7.*abs(i.tex.x));
             float needle=1.-smoothstep(.147,.376,length(fwidth(i.tex.xy)));
             tint*=.85+.23*drift+needle*(.054*longVeins+.133*rib);
+            if(id==104&&i.tex.w== -1.)tint=flutedStem(i.tex.xy,tint);
             extra+=tint*(.046+.21*rim+.134*(1.-diffuse))*(.84+.16*s);
         } else if(id==106||id==107||id==108){
             float4 faults=gouacheAt(panel*float2(.173,.791)+.097*detail.br);
@@ -345,6 +382,28 @@ half4 deck(Screen i):SV_Target{
                 float3 velvet=float3(.264,.166,.417);
                 float3 pearl=float3(.446,.297,.568);
                 tint*=.817+.263*wet;
+                if(id==116 && i.tex.w< -6.5){
+                    // Flora 036 and 038. A plum aperture connects the large
+                    // hollow to the centre lobe below. Five waxy rolled lips
+                    // catch the sky even at the reduced tessellation.
+                    float x=saturate(i.tex.x), y=i.tex.y;
+                    float a=2.*x-1., a2=a*a;
+                    float groove=saturate(.5+.5*a*(16.*a2*a2-20.*a2+5.));
+                    float delta=(y-.534)*4.11;
+                    float eye=(1.-x)*8.67+delta*delta;
+                    float under=(y-.192)*6.02;
+                    float lobe=(1.-groove)*1.772+under*under;
+                    float form=min(eye,lobe);
+                    float width=min(.599,.47*fwidth(form));
+                    float rolled=1.-smoothstep(.046,.271+width,abs(form-1.35));
+                    float stain=1.-smoothstep(.806-width,1.158+width,form);
+                    float top=smoothstep(.339,.911,y);
+                    float glass=wet*(.51+.49*top);
+                    tint=lerp(tint,float3(.066,.015,.078)*(.565+.516*y+.19*wet),stain*.867);
+                    tint+=float3(.148,.058,.191)*(.439+.561*glass)*rolled*(.729+.271*top);
+                    tint+=float3(.058,.036,.089)*top*top*glass;
+                    swallow*=1.-.79*stain;
+                }
                 extra=id==116 ? (velvet*.18*rim+pearl*flash*(.061+.238*wet))*(.16+.84*swallow) : .104*extra;
             }
             if(i.tex.w>1.5){

@@ -11,12 +11,14 @@ SubShader{
  HLSLINCLUDE
  #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
  #include "Ray.hlsl"
+ #include "../DetailCoverage.hlsl"
  TEXTURE2D(_Bristles); SAMPLER(sampler_Bristles);
  TEXTURE2D(_SilkField); SAMPLER(sampler_SilkField);
  TEXTURE2D(_RimHeight); SAMPLER(sampler_RimHeight);
  TEXTURE3D(_CloudVein); SAMPLER(sampler_CloudVein);
  CBUFFER_START(UnityPerMaterial)
  float4 _FaultCell;
+ float _ReliefPair;
  CBUFFER_END
  float _MossTime;
  struct Mouth {
@@ -245,7 +247,8 @@ SubShader{
     colour+=float3(.273,.339,.423)*(.229*crystal+.122*flash)*frost*crust;
     return max(0.,colour);
  }
- half4 cliff(View i):SV_Target{
+ half4 cliff(View i,out uint mask:SV_Coverage):SV_Target{
+    mask=detailCoverage(_ReliefPair,i.pos.xy);
     float3 ray=GetCameraPositionWS()-i.p;
     float d=max(length(ray),.001);
     float3 eye=ray/d;
@@ -261,8 +264,8 @@ SubShader{
     range*=1.-.38*(1.-smoothstep(.02,1.12,dot(opening,opening)))*smoothstep(224.,246.,i.p.x);
     return half4(reachAir(ink,GetCameraPositionWS()-ray*range),1.);
  }
- half4 wallNormal(View i):SV_Target{return half4(SafeNormalize(i.n),0.);}
- half wallDepth(View i):SV_Target{return i.pos.z;}
+ half4 wallNormal(View i,out uint mask:SV_Coverage):SV_Target{mask=detailCoverage(_ReliefPair,i.pos.xy);return half4(SafeNormalize(i.n),0.);}
+ half wallDepth(View i,out uint mask:SV_Coverage):SV_Target{mask=detailCoverage(_ReliefPair,i.pos.xy);return i.pos.z;}
  ENDHLSL
  Pass{
     Name "Exposed erosion"

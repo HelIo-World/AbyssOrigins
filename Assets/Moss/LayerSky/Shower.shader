@@ -10,6 +10,7 @@ SubShader {
  #include "Weather.hlsl"
  #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
  float4 _SkyPlumes[16];
+ float _SkyWeights[16];
 struct View{
     float4 pos:SV_POSITION;
     float4 uv:TEXCOORD0;
@@ -61,7 +62,7 @@ View shape(float3 local:POSITION,float4 uv:TEXCOORD0) {
         float scale=uv.z*(seed<.309?.631+.796*cycle:1.);
         softWidth=scale*r*.86;
         pt=anchor.xyz+r*(plume+scale*(uv.x*right+uv.y*up));
-        alpha=(r>0.)?smoothstep(.0,.413,bubble):0.;
+        alpha=_SkyWeights[index]*smoothstep(.0,.413,bubble);
         uv.z=cycle;
     }
     o.p=pt;

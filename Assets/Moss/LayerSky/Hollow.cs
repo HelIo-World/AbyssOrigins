@@ -26,6 +26,7 @@ public sealed class Hollow : IDisposable {
     }
     readonly Camera lens;
     readonly Transform vault;
+    readonly MaterialPropertyBlock veil=new MaterialPropertyBlock();
     readonly MeshRenderer[] rock=new MeshRenderer[3*Count];
     readonly int[] counts=new int[3*Count];
     readonly Bounds[] area=new Bounds[3*Count];
@@ -83,6 +84,12 @@ public sealed class Hollow : IDisposable {
             if(counts[i]==0)continue;
             bool visible=around&&GeometryUtility.TestPlanesAABB(cone,area[i]);
             if(visible&&i>=Count)visible=area[i].SqrDistance(eye)<(i>=2*Count?136*136:84*84);
+            if(visible&&i>=Count&&i<2*Count){
+                float d=Sqrt(area[i].SqrDistance(eye));
+                float mix=d<=67f?0:Max(.00025f,SmoothStep(1,0,InverseLerp(67f,84f,d)));
+                veil.SetFloat("_ReliefPair",mix);
+                rock[i].SetPropertyBlock(veil);
+            }
             if(visible){Triangles+=counts[i];Draws++;}
             if(visible!=showing[i])showing[i]=rock[i].enabled=visible;
         }

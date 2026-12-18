@@ -5,6 +5,7 @@ Shader "Moss/Reach/Pilgrim" {
   HLSLINCLUDE
   #include "Assets/Moss/Studio.hlsl"
   #include "Assets/Moss/ReachLight.hlsl"
+  #include "../DetailInstance.hlsl"
   struct TrailIn {
     float3 p:POSITION;
     float3 normal:NORMAL;
@@ -19,6 +20,7 @@ Shader "Moss/Reach/Pilgrim" {
     half3 n:TEXCOORD1;
     centroid half3 pigment:TEXCOORD2;
     centroid float4 detail:TEXCOORD3;
+    nointerpolation float coverage:TEXCOORD4;
   };
   float3 travelWind(TrailIn a){
     float3 p=TransformObjectToWorld(a.p);
@@ -41,14 +43,30 @@ Shader "Moss/Reach/Pilgrim" {
     o.n=TransformObjectToWorldNormal(a.normal);
     o.pigment=SRGBToLinear(a.pigment.rgb);
     o.detail=a.painting;
+    o.coverage=meshCoverage();
     return o;
   }
-  float4 flagShadow(TrailIn a):SV_POSITION{
+  struct Veil {
+    float4 pos:SV_POSITION;
+    nointerpolation float coverage:TEXCOORD4;
+  };
+  Veil flagShadow(TrailIn a){
     UNITY_SETUP_INSTANCE_ID(a);
-    return ApplyShadowClamping(TransformWorldToHClip(ApplyShadowBias(travelWind(a),TransformObjectToWorldNormal(a.normal),_LightDirection)));
+    Veil o;
+    o.pos=ApplyShadowClamping(TransformWorldToHClip(ApplyShadowBias(travelWind(a),TransformObjectToWorldNormal(a.normal),_LightDirection)));
+    o.coverage=meshCoverage();
+    return o;
   }
-  half4 stoneNormal(TrailOut f):SV_Target{return half4(SafeNormalize(f.n),0);}
-  half4 trailInk(TrailOut f):SV_Target{
+  half4 trailDepth(Veil f,out uint mask:SV_Coverage):SV_Target{
+    mask=detailCoverage(f.coverage,f.pos.xy);
+    return 0;
+  }
+  half4 stoneNormal(TrailOut f,out uint mask:SV_Coverage):SV_Target{
+    mask=detailCoverage(f.coverage,f.pos.xy);
+    return half4(SafeNormalize(f.n),0);
+  }
+  half4 trailInk(TrailOut f,out uint mask:SV_Coverage):SV_Target{
+    mask=detailCoverage(f.coverage,f.pos.xy);
     float3 p=f.world,N=SafeNormalize(f.n),V=SafeNormalize(_WorldSpaceCameraPos-p);
     N*=dot(V,N)<0.?-1.:1.;
     int k=(int)round(f.detail.z);
@@ -116,7 +134,7 @@ Shader "Moss/Reach/Pilgrim" {
    #pragma target 4.5
    #pragma multi_compile_instancing
    #pragma vertex bend
-   #pragma fragment nullColor
+   #pragma fragment trailDepth
    ENDHLSL
   }
   Pass {
@@ -127,7 +145,7 @@ Shader "Moss/Reach/Pilgrim" {
    #pragma target 4.5
    #pragma multi_compile_instancing
    #pragma vertex flagShadow
-   #pragma fragment nullColor
+   #pragma fragment trailDepth
    ENDHLSL
   }
  }

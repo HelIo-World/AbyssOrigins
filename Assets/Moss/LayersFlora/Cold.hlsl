@@ -15,7 +15,7 @@ Screen coldVertex(RimePatch a){
     o.local=a.p;
     o.pos=meadowClip(o.coord);
     o.norm=TransformObjectToWorldNormal(a.normal);
-    o.swatch=half4(SRGBToLinear(a.swatch.rgb),1.);
+    o.swatch=half4(SRGBToLinear(a.swatch.rgb),meshCoverage());
     o.tex=a.paint;
     o.ao=a.contact;
     return o;
@@ -37,7 +37,8 @@ float2 amberAir(float2 uv,float softness){
     return float2(.28*height+.497*rim*saturate(.5+c.y*4.),pin+.81*rim*saturate(.42-c.y*6.))*
            smoothstep(.031,.226,r)*smoothstep(.101,.683,b.x)*(1.-smoothstep(.048,.24,softness));
 }
-half4 coldFragment(Screen i):SV_Target {
+half4 coldFragment(Screen i,out uint mask:SV_Coverage):SV_Target{
+    mask=detailCoverage(i.swatch.a,i.pos.xy);
     float3 p=i.coord;
     waterLimit(p);
     int k=(int)round(i.tex.z);

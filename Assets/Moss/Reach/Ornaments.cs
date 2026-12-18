@@ -23,6 +23,11 @@ public sealed class Ornaments : IDisposable {
     readonly GameObject[] walls=new GameObject[2];
     readonly int[] ledges={Eggs,Plates,Spikes};
     Vector3 traveler;
+    float clock,priorTime;
+    Vector3 priorForward;
+    readonly MaterialPropertyBlock coverage;
+    public int Blends{get;private set;}
+    public int Instant{get;private set;}
     int center=-100;
     bool awake,disposed,inside,instanced;
     Target[] queue=new Target[640];
@@ -33,6 +38,8 @@ public sealed class Ornaments : IDisposable {
     public int LastTriangles{get;private set;}
     public int LastCasters{get;private set;}
     public int LastShadowTriangles{get;private set;}
+    public int ShadowPairs{get;private set;}
+    const string SunPair="_SunPair";
     public int MaximumCost{get;private set;}
     public int Residents{get;private set;}
     public int Streamed{get;private set;}
@@ -47,9 +54,15 @@ public sealed class Ornaments : IDisposable {
         public readonly ShadowCastingMode mode;
         public readonly Matrix4x4[] model=new Matrix4x4[128];
         public Bounds bounds;
+        public readonly float[] weights=new float[128];
+        public readonly float[] shadows=new float[128];
+        public bool mixed;
         public int count;
         public Batch(ShadowCastingMode mode){this.mode=mode;}
-        public void Add(in Instance i){
+        public void Add(in Instance i,float weight,float shade){
+            weights[count]=weight;
+            shadows[count]=shade;
+            mixed|=weight!=0||shade!=0;
             if(count==0)bounds=i.box;else bounds.Encapsulate(i.box);
             model[count++]=i.matrix;
         }
@@ -126,12 +139,13 @@ public sealed class Ornaments : IDisposable {
         public Vector3 focus;
         public float detail,range,weight;
         public bool high;
+        public DetailBlend phase;
     }
     struct Target {
         public Page page;
         public int id;
-        public float priority;
-        public bool near,sun,close,precise;
+        public float priority,fringe,shadow,proximity;
+        public bool wanted,carried,low,near,sun,close;
     }
     sealed class Page {
         public Instance[] items=new Instance[48];
@@ -154,6 +168,7 @@ public sealed class Ornaments : IDisposable {
         owner=parent;this.lens=lens;this.ground=ground??throw new ArgumentNullException(nameof(ground));
         if(!parent||!lens||SystemInfo.graphicsDeviceType==GraphicsDeviceType.Null)return;
         instanced=SystemInfo.supportsInstancing;
+        coverage=new MaterialPropertyBlock();
         for(int i=0;i<pages.Length;i++)pages[i]=new Page();
         RenderPipelineManager.beginCameraRendering+=Draw;
         awake=true;
@@ -320,7 +335,7 @@ public sealed class Ornaments : IDisposable {
     }
     public void Tick(Vector3 feet,float time){
         if(disposed||!awake||!owner||!lens)return;
-        traveler=feet;
+        traveler=feet;clock=time;
         float s=ground.Station;
         int n=Clamp((int)(s/Step),0,Cells-1);
         if(n!=center)Shift(n);
@@ -339,17 +354,44 @@ public sealed class Ornaments : IDisposable {
             motionVectorMode=MotionVectorGenerationMode.Camera
         };
         if(instanced&&batch.count>1){
+            if(batch.mixed){
+                coverage.Clear();
+                coverage.SetFloatArray(DetailBlend.Property,batch.weights);
+                if(batch.mode!=ShadowCastingMode.Off)coverage.SetFloatArray(SunPair,batch.shadows);
+                rp.matProps=coverage;
+            }
             Graphics.RenderMeshInstanced(in rp,batch.mesh,0,batch.model,batch.count);
             LastDraws++;
         }else{
-            for(int i=0;i<batch.count;i++)Graphics.RenderMesh(in rp,batch.mesh,0,batch.model[i]);
+            for(int i=0;i<batch.count;i++){
+                if(batch.weights[i]!=0||batch.shadows[i]!=0){
+                    coverage.Clear();
+                    coverage.SetFloat(DetailBlend.Property,batch.weights[i]);
+                    if(batch.mode!=ShadowCastingMode.Off)coverage.SetFloat(SunPair,batch.shadows[i]);
+                    rp.matProps=coverage;
+                }else rp.matProps=null;
+                Graphics.RenderMesh(in rp,batch.mesh,0,batch.model[i]);
+            }
             LastDraws+=batch.count;
         }
         batch.count=0;
+        batch.mixed=false;
     }
-    void Record(Batch batch,in Instance item){
+    void Record(Batch batch,in Instance item,float weight=0,float shade=0){
         if(batch.count==batch.model.Length)Flush(batch,item.art);
-        batch.Add(item);
+        batch.Add(item,weight,shade);
+    }
+    // The cheap caster remains beyond the frustum. Hand the near shadow
+    // back to it over the last metre before a branch leaves the view.
+    float LitFraction(in Bounds box,float gap){
+        var c=box.center;var e=box.extents;
+        for(int k=0;k<4;k++){
+            ref var side=ref planes[k];
+            var n=side.normal;
+            float reach=Abs(n.x)*e.x+Abs(n.y)*e.y+Abs(n.z)*e.z;
+            gap=Min(gap,side.GetDistanceToPoint(c)+reach);
+        }
+        return SmoothStep(0,1,Clamp01(gap/1.35f));
     }
     static bool InSun(in Bounds box,Vector3 light,Plane[] clip){
         if(light.y>-.07f)return false;
@@ -376,17 +418,35 @@ public sealed class Ornaments : IDisposable {
         float room=(d.y-.21f)/Max(.24f,plant.box.max.y-origin.y);
         plant.matrix.m11*=Lerp(1,Clamp(room,.062f,1),yielding);
     }
+    // Estimate the next few metres of silhouettes just outside the frame.
+    // Only reserve the cheap mesh. Ease the reserve in *before* an object
+    // becomes visible, then let its actual triangle cost replace that reserve.
+    static int Incoming(in Bounds box,Plane[] frustum,float outside,int faces){
+        const float lead=5.6f;
+        if(outside>=lead)return 0;
+        Vector3 c=box.center,e=box.extents;
+        for(int k=0;k<6;k++){
+            ref var side=ref frustum[k];
+            var n=side.normal;
+            float reach=Abs(n.x)*e.x+Abs(n.y)*e.y+Abs(n.z)*e.z;
+            outside=Max(outside,-side.GetDistanceToPoint(c)-reach);
+            if(outside>=lead)return 0;
+        }
+        return RoundToInt(faces*(1-SmoothStep(0,1,outside/lead)));
+    }
+
     void Draw(ScriptableRenderContext context,Camera camera){
         if(!awake||disposed||camera!=lens||!owner||!owner.gameObject.activeInHierarchy||center<0)return;
-        LastDraws=LastVisible=LastNear=LastTriangles=LastCasters=LastShadowTriangles=0;
+        LastDraws=LastVisible=LastNear=LastTriangles=LastCasters=LastShadowTriangles=ShadowPairs=0;
         Frames++;
+        Instant=Blends=0;
         var eye=camera.transform.position;
         Matrix4x4 projection=camera.projectionMatrix;
         GeometryUtility.CalculateFrustumPlanes(projection*camera.worldToCameraMatrix,planes);
         float angle=Abs(projection.m11)*.5f;
         var sun=RenderSettings.sun;
         Vector3 beam=sun?sun.transform.forward:new Vector3(.39f,-.84f,.37f);
-        int count=0,desire=0;
+        int count=0,desire=0,arriving=0;
         bool house=Abs(ground.Station-Hut)<52;
         var localEye=house?Inside(eye,Hut,Door):Vector2.zero;
         bool room=house&&(inside||Abs(localEye.x)<1f)&&localEye.y>-.85f&&localEye.y<6.71f&&
@@ -405,11 +465,18 @@ public sealed class Ornaments : IDisposable {
                 bool framed=room&&f.id!="Hideout";
                 float limit=framed?Min(25,it.range):it.range;
                 float dist2=it.box.SqrDistance(eye);
-                if(dist2>limit*limit)continue;
-                bool sunlit=dist2<f.sun*f.sun&&(!framed||dist2<60f);
+                if(dist2>limit*limit){
+                    if(dist2<(limit+5.6f)*(limit+5.6f))
+                        arriving+=Incoming(it.box,planes,Sqrt(dist2)-limit,f.low);
+                    continue;
+                }
+                float reach=framed?Min(7.7459667f,f.sun):f.sun;
+                bool sunlit=dist2<reach*reach;
+                float shadow=sunlit?DetailBlend.Fringe(dist2,reach):0;
                 if(!GeometryUtility.TestPlanesAABB(planes,it.box)){
+                    arriving+=Incoming(it.box,planes,0,f.low);
                     if(sunlit&&InSun(it.box,beam,planes)){
-                        Record(f.cast,it);
+                        Record(f.cast,it,0,shadow);
                         LastShadowTriangles+=f.low;LastCasters++;
                     }
                     continue;
@@ -417,8 +484,11 @@ public sealed class Ornaments : IDisposable {
                 float depth=camera.orthographic?1:Max(.04f,(it.focus-eye).magnitude);
                 float coverage=it.detail*Clamp(angle,.68f,1.72f)/depth;
                 float priority=coverage*it.weight*(it.high?1.143f:1);
-                queue[count]=new Target{page=page,id=j,priority=priority,sun=sunlit,
-                    close=dist2<42.25f&&depth<11.5f};
+                bool close=dist2<42.25f&&depth<11.5f;
+                queue[count]=new Target{page=page,id=j,priority=priority,sun=sunlit,shadow=shadow,
+                    proximity=close&&sunlit?LitFraction(it.box,Min(6.5f-Sqrt(dist2),11.5f-depth)):0,
+                    fringe=DetailBlend.Fringe(dist2,limit),
+                    close=close};
                 LastTriangles+=f.low;
                 if(sunlit){LastShadowTriangles+=f.low;LastCasters++;}
                 if((!framed||depth<5.4f)&&coverage>(it.high?.89f:1.02f)){
@@ -431,22 +501,78 @@ public sealed class Ornaments : IDisposable {
                 count++;
             }
         }
-        // Keep every visible silhouette. The largest visual gain wins the
-        // detail budget; hysteresis prevents a pair of trees fighting for it.
+        // Plan the settled view, then account for BOTH levels during a
+        // handover. A new promotion may wait for an outgoing tree to finish.
+        // Never spend that outgoing tree's space on a different object first.
+        int target=LastTriangles;
+        // Leave the grounds gradually. Keep a small separate allowance for
+        // silhouettes entering the frustum during an existing handover.
+        float outskirts=InverseLerp(52,35,Abs(ground.Station-Hut));
+        float dt=clock-priorTime;
+        var forward=camera.transform.forward;
+        float turn=Frames>1&&dt>0&&dt<=.24f?Vector3.Angle(priorForward,forward)/dt:0;
+        priorTime=clock;priorForward=forward;
+        // A fast return sweeps many silhouettes into the view together.
+        // Release lower priority detail first and finish the exchange while
+        // it is moving across the screen. Slow tracking retains its full time.
+        float rush=SmoothStep(0,1,InverseLerp(32,167,turn));
+        int shift=RoundToInt((house?133000:104000)*rush);
+        int reserve=Min(arriving,house?66000:52500);
+        int budget=TriangleLimit+RoundToInt((HomeLimit-TriangleLimit)*outskirts)-Max(house?29200:20400,reserve+12400)-shift;
+        int ceiling=home-Max(house?11800:7900,reserve);
         for(int j=0;j<desire;j++){
             ref var t=ref queue[ranked[j]];
             var f=t.page.items[t.id].art;
             int d=f.high-f.low;
-            if(LastTriangles+d<=home){
-                t.near=true;
-                LastTriangles+=d;
-                // Keep contact shadows and all indoor architecture at full
-                // quality. Tall distant crowns need only their low shadow.
-                if(t.sun&&t.close&&(LastShadowTriangles+d<=lightBudget||room&&f.id=="Hideout")){
-                    t.precise=true;
-                    LastShadowTriangles+=d;
-                }
+            if(target+d>budget)continue;
+            target+=d;
+            t.wanted=true;
+        }
+        float transition=Lerp(.37f,.061f,rush);
+        int planned=LastTriangles;
+        for(int j=0;j<count;j++){
+            ref var t=ref queue[j];
+            ref var item=ref t.page.items[t.id];
+            t.low=item.phase.Carries(0,Frames,clock);
+            if(!item.phase.Carries(1,Frames,clock))continue;
+            if(t.low&&!t.wanted){
+                // Forecast one draw on a value copy. This frame may already
+                // retire the old mesh. Paying for it an extra frame would
+                // evict a different tree while the camera is panning.
+                var forecast=item.phase;
+                if(forecast.Select(0,Frames,clock,out _,transition)==0)continue;
             }
+            var f=item.art;
+            int retained=t.low?f.high:f.high-f.low;
+            if(planned+retained>home){
+                #if UNITY_EDITOR
+                if(Application.isBatchMode)Debug.Log($"BLEND shortage at {ground.Station} {f.id} wanted {planned+retained}/{home} base {LastTriangles} rush {rush} planned {planned}");
+                #endif
+                item.phase.Settle(0);
+                t.low=true;
+                Instant++;
+                continue;
+            }
+            t.carried=true;
+            planned+=retained;
+        }
+        for(int j=0;j<count;j++){
+            ref var t=ref queue[j];
+            if(!t.carried)continue;
+            t.near=t.wanted;
+            if(t.near||t.low)continue;
+            int extra=t.page.items[t.id].art.low;
+            if(planned+extra<=home)planned+=extra;
+            else t.near=true; // wait for a slot for its distant silhouette
+        }
+        for(int j=0;j<desire;j++){
+            ref var t=ref queue[ranked[j]];
+            if(t.carried||!t.wanted)continue;
+            var f=t.page.items[t.id].art;
+            int cost=t.low?f.high:f.high-f.low;
+            if(planned+cost>ceiling-shift)continue;
+            t.near=true;
+            planned+=cost;
         }
         for(int j=0;j<count;j++){
             ref var t=ref queue[j];
@@ -455,11 +581,45 @@ public sealed class Ornaments : IDisposable {
             item.high=t.near;
             var display=item;
             if(t.close)ClearFronds(ref display,eye);
+            int next=t.near?1:0;
+            float amount=item.phase.Select(next,Frames,clock,out int companion,transition);
+            // Colour and caster budgets are independent. At a distance the
+            // low shape alone casts, even if both colour levels are drawn.
+            // Near the camera split its light-space coverage with the high
+            // shape. Charge both silhouettes while the split is in progress.
+            bool highCast=false,lowCast=t.sun;
+            float light=0,shade=t.shadow;
+            if(t.proximity>0&&(t.near||amount!=0&&companion==1)){
+                float part=amount==0?1:amount>0?amount:1+amount;
+                float mix=t.proximity*(t.near?part:1-part);
+                int extra=mix>=1?f.high-f.low:f.high;
+                if(mix>0&&(LastShadowTriangles+extra<=lightBudget||room&&f.id=="Hideout")){
+                    highCast=true;
+                    LastShadowTriangles+=extra;
+                    lowCast=mix<1;
+                    if(lowCast){
+                        light=Clamp(mix,.00025f,.99975f);
+                        shade=-light;
+                        ShadowPairs++;
+                    }
+                }
+            }
+            var large=highCast?f.near:f.uncoupled;
+            var small=lowCast?f.mid:f.far;
+            if(amount!=0){
+                if(companion==1)Record(large,display,-amount,light);
+                else Record(small,display,-amount,shade);
+                LastTriangles+=companion==1?f.high:f.low;
+                Blends++;
+            }else{
+                if(t.near&&lowCast)Record(f.cast,display,0,shade);
+                amount=t.fringe;
+            }
             if(t.near){
+                LastTriangles+=f.high-f.low;
                 LastNear++;
-                Record(t.precise?f.near:f.uncoupled,display);
-                if(t.sun&&!t.precise)Record(f.cast,item);
-            }else Record(t.sun?f.mid:f.far,display);
+                Record(large,display,amount,light);
+            }else Record(small,display,amount,shade);
         }
         foreach(var f in library.Values){
             Flush(f.near,f);

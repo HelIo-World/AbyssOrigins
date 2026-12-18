@@ -71,7 +71,7 @@ public sealed partial class Wildlife {
                     float sz=Wave(a.at+Vector3.forward*.5f)-Wave(a.at-Vector3.forward*.5f);
                     up=new Vector3(-sx,1,-sz).normalized;
                 }
-                if(creek)up=new Vector3(0,1,-.00713f).normalized;
+                if(a.inBrook)up=new Vector3(0,1,-.00713f).normalized;
                 var dir=Quaternion.LookRotation(Vector3.ProjectOnPlane(ahead,up),up);
                 var axes=(shore?new Vector3(1.18f,1,1.73f):new Vector3(.667f,1,1.19f))*a.size;
                 Vector3 mid=new Vector3(a.at.x,a.scent.w+(shore?.036f:.009f),a.at.z);

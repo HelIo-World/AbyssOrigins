@@ -63,7 +63,7 @@ public sealed class Skyfield : MonoBehaviour{
         var s=integrator;
         Transform frame=cam.transform;
         float f=Mathf.Tan(cam.fieldOfView*Mathf.Deg2Rad*.5f);
-        Vector4 eye=frame.position,rx=frame.right*(cam.aspect*f),ry=frame.up*f,rz=frame.forward;
+        Vector4 eye=frame.position-spectrum.origin,rx=frame.right*(cam.aspect*f),ry=frame.up*f,rz=frame.forward;
         Vector4 volume=new Vector4(w,h,z,78);
         s.SetVector("_MeadowEye",eye);s.SetVector("_MeadowX",rx);s.SetVector("_MeadowY",ry);s.SetVector("_MeadowZ",rz);
         s.SetVector("_VeilSize",volume);s.SetVector("_AirParams",new Vector4(haze*spectrum.strength,light,splash,0));

@@ -10,6 +10,7 @@ SubShader {
  #include "Weather.hlsl"
 
 float4 _SkyPlumes[16];
+float _SkyWeights[16];
 float _SkyPlumeCount;
 // A small vortex around each cup impact. Below the rim it expels moisture,
 // then folds petals into the rising spray. No forces are applied to actors.
@@ -28,7 +29,7 @@ float3 entrain(float3 p,float t){
         float spin=.536*sin(.912*phase);
         float2 outward=d.xz*(.361-.224*height)+float2(-d.z,d.x)*spin;
         float rise=ring*(.687+.216*cos(phase))-.154*exp2(-3.*radial);
-        offset+=float3(outward.x,rise,outward.y)*(spread*r);
+        offset+=float3(outward.x,rise,outward.y)*(spread*r*_SkyWeights[k]);
     }
     return offset*rsqrt(1.+.25*dot(offset,offset));
 }

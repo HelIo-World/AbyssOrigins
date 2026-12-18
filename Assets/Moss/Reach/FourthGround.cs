@@ -10,7 +10,7 @@ public sealed class FourthGround : TrailGround, IFourthSoil {
     public int Region=>Zone(Station);
     public float DepthHere=>Depth(Station);
     readonly Boughs[] lots=new Boughs[Cells];
-    public FourthGround(float start):base(false){Locate(start);}
+    public FourthGround(float start):base(false){BrookField.Load();Locate(start);}
     public void Locate(float s)=>Station=Clamp(s,0,Length);
     public Boughs Lot(int cell)=>lots[cell]??(lots[cell]=new Boughs(cell));
     public void Follow(Vector3 p){ Station=Clamp(At(p.x,p.z,Station),0,Length); }
@@ -19,6 +19,7 @@ public sealed class FourthGround : TrailGround, IFourthSoil {
     // Behind the shelter, reach the terrace before turning onto the bridge.
     public Vector3 TowardDescent(Vector3 p){
         float s=Station;
+        if(Abs(s-Field)<64&&BrookField.Edge(p.x,p.z)>-2.56f)return BrookField.Return(p);
         if(Abs(s-Hut)<18){
             var q=Inside(p,Hut,Door);
             if(q.y>10.22f&&Abs(q.x)<8.6f){
@@ -108,6 +109,7 @@ public sealed class FourthGround : TrailGround, IFourthSoil {
         float c=Min(edge,Min(a.l+u,a.h-u)-.49f);
         if(s<24)c=Min(c,Lerp(3.31f,13f,Fade(18,24,s))-Abs(u));
         if(c<-.4f)return c;
+        if(Abs(s-Field)<66)c=BrookField.Room(x,z,c);
         if(Abs(s-Hut)<20){
             var q=Inside(new Vector3(x,0,z),Hut,Door);
             c=Min(c,Max(Outside(q),Lodge(q)));
@@ -149,10 +151,23 @@ public sealed class FourthGround : TrailGround, IFourthSoil {
         }
         if((Abs(s-Acid)<18||Abs(s-Jets)<15)&&u>8)return 0;
         y=Rise(s,u,a);
-        float track=Fade(.42f,1.8f,Abs(u-.58f*Sin(s*.41f)));
-        float sheets=Noise(s*.158f,u*.221f);
-        fertility=Clamp01((.16f+.84f*track)*(.89f+.31f*sheets+.23f*Noise(s*.48f,u*.42f)));
-        if(type==7)fertility=Min(1,.21f+fertility*.94f);
+        // Grass comes and goes in damp hollows. A faint wear mark survives on
+        // exposed soil, breaking up entirely where ferns overgrow the saddle.
+        float v=u+a.trail;
+        float sheets=Noise(s*.116f+v*.085f,v*.188f);
+        float colonies=Noise(s*.46f-v*.157f,v*.35f+4.4f);
+        float damp=Fade(-.67f,.55f,sheets+.56f*colonies+.58f*(a.fan-.42f));
+        float wear=(1-Fade(.08f,1.53f,Abs(u-.76f*sheets-.54f*colonies)))*(1-.83f*damp);
+        fertility=Clamp01((.44f+.62f*damp+.23f*colonies+.12f*sheets)*(1-.5f*wear));
+        if(type==7){
+            fertility=Min(1,.21f+fertility*.94f);
+            if(Abs(s-Field)<66){
+                // The dense old meadow grows to x=-17.2. Run broken sweeps
+                // of field flowers up to it along both sides of the saddle.
+                float reach=Min(17.4f-Abs(x-BrookField.X),Min(z+12.3f,23.3f-z));
+                fertility*=Fade(.37f,-2.32f,reach+.61f*colonies+.51f*sheets);
+            }
+        }
         // Keep the path in front of the ladder readable at ankle height.
         else if(Abs(s-Hut)<32f){
             var local=Inside(new Vector3(x,0,z),Hut,Door);
@@ -195,6 +210,7 @@ public sealed class FourthGround : TrailGround, IFourthSoil {
             float u=Sqrt(v.x*v.x+v.z*v.z)-a.r;
             float floor=Rise(s,u,a);
             if(v.y<floor+radius&&u>=-a.l&&u<=a.h)return (i-1)*stride;
+            if(Abs(s-Field)<66&&BrookField.Blocks(v,v.y-floor,radius))return (i-1)*stride;
             if(s<20){
                 float headroom=4.57f-1.92f*Fade(1.94f,3.68f,Abs(u))+4*Fade(17,20,s);
                 if(s< -5.9f+radius||Abs(u)+radius>3.87f+5f*Fade(17,20,s)||

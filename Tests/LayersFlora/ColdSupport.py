@@ -32,7 +32,8 @@ def tree(p,f):
 # Every accepted socket, every installed parent crown and child resolution.
 # Use local transforms independently of the placement pre-pass.
 proof=project/'Proof/LayersFlora'
-packed=(proof/'ColdLayout.bin').read_bytes()
+source='Live' if '--live-banks' in sys.argv else 'Cold'
+packed=(proof/(source+'Layout.bin')).read_bytes()
 data=[]
 k=4
 while k<len(packed):
@@ -46,7 +47,7 @@ print('Records',len(data),flush=True)
 shell={}
 fail=[]
 counts={}
-for row in (proof/'ColdHosts.tsv').read_text().splitlines():
+for row in (proof/(source+'Hosts.tsv')).read_text().splitlines():
     i,host,*q=row.split()
     index=int(i)
     cell,role,center,U=data[index]
@@ -68,5 +69,5 @@ for row in (proof/'ColdHosts.tsv').read_text().splitlines():
     if hits<4:fail.append([index,host,loss])
     if (len(fail)+sum(counts.values()))%300==0:print(counts,len(fail),'misses',flush=True)
 print(counts,len(fail),'misses',fail[:3],flush=True)
-(proof/'ColdContacts.json').write_text(json.dumps(dict(total=counts,misses=fail),indent=1))
+(proof/(source+'Contacts.json')).write_text(json.dumps(dict(total=counts,misses=fail),indent=1))
 assert not fail

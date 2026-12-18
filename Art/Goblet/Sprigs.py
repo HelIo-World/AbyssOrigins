@@ -7,7 +7,7 @@ def rotate(d):
     forward=norm(np.cross(RIGHT if abs(d[0])<.75 else BACK,d))
     return np.column_stack((np.cross(d,forward),d,forward))
 
-def flower(s,center,radius,normal,a,quality=2,sway=.0):
+def flower(s,center,radius,normal,a,quality=2,sway=.0,cluster=False):
     """Five white leaves with lavender inner relief, backed by pointed sepals."""
     frame=rotate(norm(normal))@rot_y(a)
     if quality==0:
@@ -34,6 +34,14 @@ def flower(s,center,radius,normal,a,quality=2,sway=.0):
         x=across*u+.049*t*t*np.sin(2.83*b+a)
         z=.014+t*d-.136*across*u*u
         y=q+across*(.231*np.abs(u)-.122*u+.051*np.sin(10.*t+3.*b+u))
+        if cluster:
+            # High petals from the same family as the drifting field. Turn
+            # the edge away from the vein and let the tip fold down just once.
+            wave=np.sin(pi*t)
+            x*=.91
+            y+=wave*(.082*u*u-.037*np.exp(-u*u*18.)+.037*np.sin(2.19*b+3.*t))
+            y-=t*t*(.076-.073*sin(2.925*b+a))
+            z+=.062*across*u*u
         p=x[...,None]*width+y[...,None]*UP+z[...,None]*out
         # Penumbra around five separately readable inner lobes.
         f=soft(.747,.537,t+.21*u*u)
@@ -41,6 +49,9 @@ def flower(s,center,radius,normal,a,quality=2,sway=.0):
         c+=((.65+np.sin(17*t))*(1.-np.abs(u))*4.2+u*2.1)[...,None]
         c=hue(c,'cabbd2',.33*soft(.36,.0,t))
         c=hue(c,'f4dfda',.54*soft(.22,.05,t))
+        if cluster:
+            c=hue(c,'9876a3',.194*soft(.44,.126,t)*soft(.771,.136,np.abs(u)))
+            c=hue(c,'fffaff',.683*soft(.667,.984,np.abs(u))+.18*soft(.81,1.,t))
         n=norm(np.cross(np.gradient(p,axis=0),np.gradient(p,axis=1)))
         n=norm(.63*n+.37*UP)
         if quality<0:
@@ -53,6 +64,32 @@ def flower(s,center,radius,normal,a,quality=2,sway=.0):
             continue
         s.mesh('Silken petal',center+radius*(p@frame.T),c,FLOWER,
              st=curve_uv(u,1.-.023*(1.-t)),n=n@frame.T,flip=True,weight=sway)
+    if cluster:
+        # A shallow turned lip closes the centre, including the smaller flowers.
+        # All rings share the stem's full sway value at the throat.
+        start=len(data)
+        a0=TAU*np.arange(s.n(13,6))[None,:]/s.n(13,6)
+        t0=np.array([[-.093,.043],[.078,.144],[.146,.189],[.186,.157],[.159,.104],[.123,.002]])
+        if s.far:t0=t0[[0,2,-1]]
+        h0=t0[:,0:1];r0=t0[:,1:2]*(1.+.059*np.cos(5.*a0+.39))
+        p0=point(r0*np.sin(a0),h0+.103*r0*np.cos(5.*a0),r0*np.cos(a0))
+        c0=hue('d6a177','fff3e4',soft(.094,.156,h0)+.057*np.sin(5.*a0))
+        s.mesh('Ivory cup',center+radius*(p0@frame.T),c0,FLOWER,loop=True)
+        if not s.far:
+            for j in range(5):
+                t0=TAU*j/5.
+                q=arm(t0)
+                pos=center+radius*(frame@(q*.092+UP*(.183+.017*sin(2.56*j+a))))
+                s.orb('Ochre anther',pos,radius*v(.032,.033,.049),'df9a47',
+                      FLOWER,5,3,frame=frame@rot_y(t0))
+                q=arm(t0+.618)
+                tip=center+radius*(frame@(q*.487+.037*UP))
+                s.blade('Sepal',center-radius*.111*frame[:,1],tip,.101*radius,frame@side(t0+.618),
+                        '407139','99bd61',steps=3,cols=3)
+        for obj in data[start:]:
+            obj['uv'][:,1]=1.
+            obj['ink']=sway
+        return
     if quality<0:
         a0=TAU*np.arange(5)/5
         p=point(.173*np.sin(a0),np.full_like(a0,.117),.173*np.cos(a0))
@@ -103,15 +140,20 @@ def fortune(s):
             for axis in (side(a),q):
                 s.mesh('Fine stem',np.stack((base,mid,center))[:,None,:]+((.010-.006*t)*u)[...,None]*axis,
                        '529345',LEAF,st=curve_uv(u,t),weight=.377)
-        flower(s,center,radius,d,a,s.n(2 if i<4 else 1,-1),.377)
+        flower(s,center,radius,d,a,s.n(2 if i<5 else 1,-1),.377,cluster=True)
         for j in range(4):
             b=a+2.3999*j+sin(7*i)
             r=arm(b)
-            c=mix(base,center,.17+.122*j)
+            # Grow from the bowed stem rather than the chord through its endpoints.
+            u=.186+.139*j
+            axis=np.stack((base,mid,center)) if s.far else spline([base,mid,center],2)
+            v0=u*(len(axis)-1); k=int(v0)
+            c=mix(axis[k],axis[k+1],v0-k)
             span=.139+rng.uniform(.002,.084)
             tip=c+span*r+UP*(.092+.048*sin(a+b+3.2))
-            s.blade('Serrated green',c,tip,.053+.007*cos(b*8),side(b),'276245','82be64',
-                    bend=.044*UP,roll=.36,reach=.731,cols=s.n(5,3),steps=s.n(7,4),phase=i,weight=.161)
+            leaf=s.blade('Serrated green',c,tip,.048+.009*cos(b*8),side(b),'276245','82be64',
+                    bend=.044*UP,roll=.36,reach=.731,cols=s.n(5,3),steps=s.n(7,4),phase=i,weight=.377)
+            leaf['uv'][:,1]=u+(1.-u)*.661*leaf['uv'][:,1]
     # Dried pods are fewer than open flowers. Taper and crown match Flora 016.
     for i in range(2):
         p=v(.261-.584*i,.236+.079*i,-.068)
@@ -128,7 +170,7 @@ def fortune(s):
             a=TAU*j/4
             s.blade('Calyx',p,p+tilt@(arm(a)*.03+UP*.049),.019,side(a),
                     '5f8633','9fbb4c',steps=4,cols=3)
-def crozier(s,p,direction,height,rad,turns,col0,col1,loose=False,distant=0):
+def crozier(s,p,direction,height,rad,turns,col0,col1,loose=False,distant=0,root=None):
     # A live spiral growing from a slightly flattened shaft. Side branches and
     # undeveloped leaflets make the lower outline more irregular.
     out=arm(direction)
@@ -149,16 +191,25 @@ def crozier(s,p,direction,height,rad,turns,col0,col1,loose=False,distant=0):
         # trunk despite the reduction to five radial samples.
         w*=1.13
     pts=p+np.r_[front,x][:,None]*out+np.r_[lift,y][:,None]*UP+np.r_[twist,z][:,None]*tangent
+    if root is not None:
+        # Thread the base into the mound and follow its slope. The curls
+        # share the same site and radius in the two distance meshes.
+        pts[:len(stem)]+=((1.-stem)**2.741)[:,None]*(root-p)
     def wash(points,t,a):
-        return hue(col0,col1,.046+.715*t+.15*np.sin(2*a)+.158*np.cos(a+.6)+.124*np.sin(a*4.14+1.52*t))
+        return hue(col0,col1,.137+.721*t+.14*np.sin(2*a)+.167*np.cos(a+.6)+.144*np.sin(a*4.14+1.52*t))
     o=s.pipe('Crozier',np.column_stack((pts,w,w*1.407)),col1,LEAF,
         s.n(8 if loose else 10,5 if distant else 4),1,axis=tangent,paint=wash,power=.78,rough=.041)
+    if distant:
+        o['ink']=-1.
+        from Foliage import pinnae
+        pinnae(s,pts,w,len(stem),tangent,direction,col0,col1,loose)
     if not s.far:
         s.orb('Uncurling tip',pts[-1],[w[-1]*1.25]*3,col1,LEAF,8,5)
         # A thin raised line splits into increasingly short leaflets.
         for lateral in (-1,1):
             path=pts+w[:,None]*lateral*tangent*1.31
             s.stroke('Raised flute',path,w*.171,'418441',LEAF,3,1,axis=UP)
+        if distant:return
         for j in range(len(stem),len(stem)+int(len(u)*.63),3):
             i=j-len(stem)
             d=out*cos(a[i])+UP*(-sin(a[i]))
@@ -177,7 +228,7 @@ def fern(s):
                  ((.074,-.127,.041),2.801,.932,.177,1.197),
                  ((-.133,-.094,.083),-1.013,1.139,.184,1.382),
                  ((-.016,-.109,-.097),-2.41,.643,.116,1.19)]):
-        crozier(s,v(*p),a,h,r,laps,'153d34','649744',j>1,17 if j>1 else 25)
+        crozier(s,v(*p),a,h,r,laps,'153f34','79a83d',j>1,18 if j>1 else 27)
     for j in range(7):
         a=j*2.399
         d=arm(a);tangent=side(a)

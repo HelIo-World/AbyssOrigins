@@ -77,5 +77,5 @@ public sealed class StreamTrail {
             ground.Dispose();ground.Dispose();
         }
     }
-    public static void Main(){new StreamTrail().Run();}
+    public static void Main(){BrookField.Load();new StreamTrail().Run();}
 }

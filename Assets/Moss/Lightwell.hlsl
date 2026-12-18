@@ -10,8 +10,16 @@ float4 _SkyFacts,_Relight;
 Texture3D<float4> _Rebound;
 Texture3D<float4> _AirIntegral;
 float4 _MeadowEye,_MeadowX,_MeadowY,_MeadowZ,_VeilSize;
+// The scattering compute pass already works in local coordinates.
+float3 brookLocal(float3 p){
+    #ifdef MOSS_STUDIO
+    return p-_BrookOffset.xyz;
+    #else
+    return p;
+    #endif
+}
 float4 airIntegral(float3 p){
-    float3 path=p-_MeadowEye.xyz;
+    float3 path=brookLocal(p)-_MeadowEye.xyz;
     float depth=max(.001,dot(path,_MeadowZ.xyz));
     float x=dot(path,_MeadowX.xyz)/(depth*dot(_MeadowX.xyz,_MeadowX.xyz));
     float y=dot(path,_MeadowY.xyz)/(depth*dot(_MeadowY.xyz,_MeadowY.xyz));
@@ -20,7 +28,7 @@ float4 airIntegral(float3 p){
 }
 float4 _GardenFlags;
 float4 _GardenDawn;
-float3 vaultCoord(float3 p){return saturate((p+float3(22.,2.,14.))/float3(44.,22.,44.));}
+float3 vaultCoord(float3 p){return saturate((brookLocal(p)+float3(22.,2.,14.))/float3(44.,22.,44.));}
 float4 visibility(float3 p){
     return _SkyVisibility.SampleLevel(sampler_moss_linear_clamp,vaultCoord(p),0);
 }
@@ -41,7 +49,7 @@ float3 irradiance(float3 p,float3 n){
     }
     return daylight;
 }
-float2 roofCoord(float3 p){return (p.xz-p.y*float2(.3367,-.1642)/.9272+float2(32.,29.))/64.;}
+float2 roofCoord(float3 p){return (brookLocal(p).xz-p.y*float2(.3367,-.1642)/.9272+float2(32.,29.))/64.;}
 float roofHeight(float2 t){return _SkyOccluders.SampleLevel(sampler_SkyOccluders,t,0);}
 float4 tap(float2 uv,float level){return _Gouache.SampleLevel(sampler_Gouache,uv,level);}
 float2 projection(float3 p,float3 L){return p.xz-p.y*L.xz/max(.22,L.y);}
@@ -68,7 +76,7 @@ float crownWindow(float2 t,float drift){
 }
 float sunspells(float3 p,float3 L){
     if(_SkyFacts.z<.5)return 1.;
-    float2 t=projection(p,L);
+    float2 t=projection(brookLocal(p),L);
     float time=_MossTime;
     float2 shift=float2(.022*sin(time*.724+t.x*.76),.029*cos(t.y*.73+time*.945));
     float4 clusters=tap(t*.0193+float2(.362,.649),2.81);

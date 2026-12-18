@@ -4,10 +4,10 @@ using UnityEngine;
 // plane holds low estimates, the next holds filtered surface heights. The bank points
 // follow. Untracked cameras and invalid data always draw.
 public static class Cove {
-    public static float Estimate(Camera camera,TextAsset coverage){
+    public static float Estimate(Camera camera,TextAsset coverage,Vector3 origin=default){
         if(!camera||camera.orthographic||!coverage)return 1f;
         var t=camera.transform;
-        Vector3 eye=t.position,z=t.forward,x=t.right,y=t.up;
+        Vector3 eye=t.position-origin,z=t.forward,x=t.right,y=t.up;
         if(Mathf.Max(Mathf.Abs(eye.x),Mathf.Abs(eye.z))>24||eye.y<.27f)return 1f;
         var a=coverage.GetData<float>();
         const int detail=256*256,water=detail+513*513;

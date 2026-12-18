@@ -5,6 +5,7 @@ Shader "Moss/Fourth/Cold" {
    HLSLINCLUDE
    #include "../Studio.hlsl"
    #include "../ReachLight.hlsl"
+   #include "../DetailInstance.hlsl"
    TEXTURE2D(_Bristles); SAMPLER(sampler_Bristles);
    #include "Cold.hlsl"
    ENDHLSL
@@ -28,7 +29,7 @@ Shader "Moss/Fourth/Cold" {
      HLSLPROGRAM
      #pragma target 4.5
      #pragma vertex coldVertex
-     #pragma fragment onlyDepth
+     #pragma fragment detailDepth
      #pragma multi_compile_instancing
      ENDHLSL
    }
@@ -39,7 +40,7 @@ Shader "Moss/Fourth/Cold" {
      HLSLPROGRAM
      #pragma target 4.5
      #pragma vertex coldVertex
-     #pragma fragment flatNormal
+     #pragma fragment detailNormal
      #pragma multi_compile_instancing
      ENDHLSL
    }

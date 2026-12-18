@@ -163,6 +163,8 @@ def wood(s,rows,seed,level=2,twist=.42,tip=0.):
 
 def moss(s,locus,seed,count=13,scale=.37,hang=0.):
     if s.far:return
+    from Foliage import sprays
+    tufts=[]
     rng=np.random.default_rng(round(1832*seed+3911))
     for i in range(count):
         u=rng.uniform(.069,.91);a=i*.382+.631*seed
@@ -174,65 +176,127 @@ def moss(s,locus,seed,count=13,scale=.37,hang=0.):
             frame=rootframe(p,n),power=.857,ruffle=.29)
         palette_y(k,'263d27','719740',q[1]-.39*r,q[1]+r*.77)
         if i%3==0:spray(s,p+n*r*.38,r,a,reach=.577,tip=-.273)
+        else:
+            frame=rootframe(p,n)
+            for j in range(6):
+                b=a+2.4*j
+                half=(.53+.17*sin(i*3.12+b))*r
+                blade=frame@arm(b)
+                tip=q+r*(.84*blade+.42*n)+half*(.62*n+.447*blade-.413*UP)
+                tufts.append((q+.29*r*blade,tip,.197*half,frame@side(b),.38*half*n,
+                    col('2a4824'),hue('648c38','a2b950',.32+.25*sin(b)+.36*n[1])))
         if i%4==2 and n[1]<.2 and hang>0.:
             chain(s,p,hang*(.31+.684*rng.random()),a,.73)
+    sprays(s,'Clubmoss • frills',tufts,True,.13)
+
 def crown(s,p,rx,h,angle,seed):
-    # Convex sprays connect scalloped skirts. Each skirt grows towards the
-    # light, leaving recesses beneath rather than a spherical canopy.
-    turn=rot_y(angle)@rot_x(.159*cos(seed))
-    lobes=s.n(23,14)
-    A=np.linspace(.0,TAU,lobes,endpoint=False)[None]
-    rise=np.array([-.64,-.533,-.357,.054,.517,.819,.984,1.02])[:,None]
-    spread=np.array([.009,.36,.711,1.,.771,.501,.277,.009])[:,None]
-    if s.far:rise=rise[[0,2,3,5,7]];spread=spread[[0,2,3,5,7]]
-    twist=A+.179*rise
-    rest=seed+3*A-.43*rise
-    R=rx*spread*(1.+.193*np.sin(rest)+.119*np.cos(A*8+seed+rise)+.037*np.sin(13*A-seed))
-    H=h*(rise+spread*(.18*np.sin(5*A+.5*seed)+.138*np.cos(11*A+seed+rise*4.)))
-    surf=p+point(np.sin(twist)*R,H,.747*np.cos(twist)*R)@turn.T
-    C=hue('183428','476932',.544+.386*rise+.14*np.cos(rest*4.+3.51*seed))
-    C=hue(C,'789f48',.781*soft(.197,1.14,rise+.27*np.cos(8*A+seed)))
-    s.mesh('Pinnate canopy',surf,C,MOSS,loop=True)
-    if s.far:
-        # Retain whole sprays along the rim to avoid an angular shrink at LOD.
-        for m in range(13):
-            a=m*2.399+seed
-            t=.213+.539*sin(m*.781+seed)**2
-            q=at(surf,t,a/TAU)
-            r=rx*(.213+.148*cos(a)**2)
-            lamp='90b64b' if t>.65 else '557c38' if t>.44 else '335836'
-            layer=rot_y(a)@rot_x(.296)
-            o=s.orb('Overlapping pads',q,(r*1.247,r*.633,r*1.076),
-                '477245',MOSS,6,4,frame=layer,power=.793,ruffle=.238)
-            palette_y(o,'213328',lamp,q[1]-r*.57,q[1]+r*.56)
-            for j in (-1,1):
-                b=a+j*.487
-                tip=q+arm(b)*1.46*r-.726*r*UP
-                s.blade('Flank',q,tip,.387*r,side(b),'304427',lamp,LEAF,
-                        bend=.563*r*UP,reach=.753,steps=3,cols=3,weight=.473)
-        return
-    for m in range(24):
-        a=m*2.399+seed
-        radial=arm(a)
-        t=.21+.551*sin(m*.781+seed)**2
-        q=at(surf,t,a/TAU)
-        r=rx*(.181+.165*cos(a)**2)
-        lamp='90b64b' if t>.65 else '557c38' if t>.44 else '335836'
-        layer=rot_y(a)@rot_x(.296)
-        o=s.orb('Overlapping pads',q,(r*1.173,r*.596,r*1.031),
-            '477245',MOSS,8,5,frame=layer,power=.892,ruffle=.233)
-        palette_y(o,'213328',lamp,q[1]-r*.57,q[1]+r*.56)
-        for j in range(6):
-            b=a+(j-2)*.887
-            d=arm(b)
-            v=q+(1.02+.57*sin(b*2.)**2)*r*d-(.31+.339*cos(a*3.)**2)*r*UP
-            s.blade('Overhanging leaves',q,v,.206*r,side(b),'344e2e',lamp,LEAF,
-                bend=r*.557*UP,reach=.773,steps=4,cols=3,weight=.548)
-    if seed%2<1.:
-        for j in range(3):
-            a=.281*j+.738*seed
-            p=at(surf,.336,a)
-            chain(s,p,(1.1+.566*sin(j+seed))*rx,a,1.1)
+    """Folds of hanging leaves on a broad woody fork.
+    Only tessellation changes with distance. All growth sites are shared."""
+    from Foliage import sprays
+    rng=np.random.default_rng(round(232317*seed+2117))
+    turn=rot_y(angle)@rot_x(.146*cos(seed))
+    def billow(name,q,frame,radii,phase,core,shade,light):
+        # Nested scallops, slanted to the sun; not separate pebble normals.
+        seg=s.n(23,11) if core else s.n(10,5)
+        rings=s.n(7,5) if core else s.n(5,4)
+        az=np.arange(seg)[None,:]*TAU/seg+phase*.71
+        el=np.linspace(-1.,1.,rings)[:,None]*(pi*.5)
+        H=np.sin(el)
+        twist=az+.19*H
+        irregular=.109*np.sin(3.*az+phase+.724*H)+.058*np.sin(5.*az-2.23*phase)+.053*np.cos(7.*az+H)
+        R=(.992+irregular)*np.cos(el)**.862
+        if s.far:R*=1.022 if core else 1.108
+        peak=H+.212*R*np.sin(az+phase)+R*(.104*np.sin(4.*az+phase)-.071*np.cos(7.*az))
+        polar=point(R*np.sin(twist),peak,R*np.cos(twist))
+        surf=q+(polar*radii)@frame.T
+        n=norm((polar/radii)@frame.T+UP*.352)
+        C=hue(shade,light,.377+.627*peak+.12*irregular+.052*np.sin(4.*az+1.47*phase))
+        # A separate ink value gives both levels the same leafy wash.
+        # Collapse each polar row into a single vertex. The saved faces
+        # buy a second ring of volume even in the five-sided distance fan.
+        take=np.r_[0,seg:(rings-1)*seg,(rings-1)*seg]
+        index=np.zeros(rings*seg,dtype=int)
+        index[seg:-seg]=np.arange(1,len(take)-1)
+        index[-seg:]=len(take)-1
+        qu=index[quads(rings,seg,True)]
+        triangles=np.vstack((qu[seg:,[0,1,2]],qu[:-seg,[0,2,3]]))
+        def gather(values):
+            return values.reshape(-1,3)[take]
+        addmesh(name,gather(surf),triangles,gather(C),MOSS,s.group,weight=-6.,n=gather(n))
+    billow('Crown • shelter',p,turn,v(.911*rx,.742*h,.711*rx),seed,True,'2d5031','72953d')
+    sprays_out=[]; fringe=[]; skirts=[]
+    for j in range(11):
+        high=j>=8
+        a=TAU*(j/8. if not high else j/3.)+seed+rng.uniform(-.146,.146)
+        d=turn@arm(a)
+        radius=rx*(rng.uniform(.316,.419) if not high else rng.uniform(.413,.496))
+        point0=p+turn@v(sin(a),0,.816*cos(a))*rx*(.847 if not high else .412)
+        point0+=UP*h*(.579+rng.uniform(-.171,.117) if high else rng.uniform(-.284,.247))
+        offset=.287*sin(4.72*j+seed)
+        lamp=hue('5b893c','a6bc55',(.839 if high else .346)+offset)
+        shade=hue('27503c','497637',(.59 if high else .21)+offset)
+        r=v(radius*1.166,radius*(.756 if high else .71),radius*.972)
+        frame=turn@rot_y(a)@rot_x(rng.uniform(-.329,.329))
+        billow('Crown • branch fan',point0,frame,r,seed+j,False,shade,lamp)
+        for m in range(12):
+            # Overlap into the pad. A tapered apex and a slight lateral turn
+            # break the lower silhouette into individual hanging clusters.
+            b=(m+.133*sin(j+m))*TAU/12.+.449*sin(3.11*j+seed)
+            radial=frame@arm(b);w=frame@side(b)
+            rise=rng.uniform(-.329,.614)
+            lift=rise*radius
+            base=point0+.469*(frame@(arm(b)*r))+UP*lift*.481
+            edge=point0+frame@(arm(b)*r)
+            span=radius*rng.uniform(.226,.549)
+            tip=edge+radial*span- UP*(radius*(.427-rise*.96)+rng.uniform(.024,.318)*span)
+            tip+=w*(.177*span*sin(j+3.72*m))
+            bend=UP*radius*(.143+.167*rise)+.157*span*radial
+            width=radius*rng.uniform(.114,.195)
+            light=hue('427237',lamp,.514+rise+.187*cos(3.*m+seed))
+            if not s.far or (m+j)%4!=0:
+                sprays_out.append((base,tip,width,w+.274*UP*sin(b),bend,shade,light))
+            if not high and sin(4.517*m+j*8.92+seed)>.059:
+                # Sloping fronds lie against the edge of the pad. Carry a few
+                # of the longest tips into the distant silhouette.
+                count=1+round(1.7*(1.+cos(3.328*b+seed)))
+                for k in range(count):
+                    if s.far and (k>0 or m%2==1):continue
+                    u=2.17*j+seed+4.783*m
+                    phase=u+2.399*k
+                    root=point0+frame@(arm(b)*r)*.41-.247*radius*UP
+                    hang=(.953+.207*sin(u) if k==0 else .581+.193*cos(phase))
+                    turn0=.237*sin(u+1.41)+.255*sin(phase)
+                    drift=.623+.234*rise+.106*cos(phase+2.11)
+                    peak=root+radius*(drift*radial+turn0*w-hang*UP)
+                    comb=radius*((.138+.055*cos(phase))*radial+.097*UP+.113*sin(phase)*w)
+                    width0=(.083+.034*cos(phase+.75))*radius
+                    skirts.append((root,peak,width0,w+.63*sin(phase)*UP,comb,
+                        hue('173c30',shade,.31),hue('284930','719043',.428+.223*sin(phase))))
+            # A shorter, young leaf opens at the sun-facing shoulder.
+            if m%3==j%3 and (not s.far or high or m<6):
+                n=point0+.346*(frame@(arm(b)*r))+UP*radius*.163
+                tip=n+radius*(.84*radial+.187*w+(.342+.157*sin(m*5.11+j))*UP)
+                fringe.append((n,tip,.132*radius,w+.332*UP,radius*.179*UP,
+                    hue(shade,lamp,.477),hue(lamp,'b6ce60',.217+offset*.64)))
+        if not high and (j+int(seed*3))%3==1:
+            # A connected, tapering beard. Limit the hanging length near
+            # the natural tunnel to preserve the clear headroom of the arch.
+            q=point0+.41*d*radius-UP*radius*.271
+            drop=min(rng.uniform(1.43,2.92)*radius,q[1]-4.26)
+            if drop>.26:
+                t=np.linspace(.0,1.,s.n(9,4))
+                path=q+point(radius*.13*np.sin(t*5),-drop*t,radius*.11*np.sin(t*7.1))
+                s.stroke('Draped moss',path,(.049-.042*t)*radius,shade,BARK,s.n(4,3),1)
+                for k in range(8):
+                    f=.093+k*.111
+                    q0=at(path[:,None,:],f,.0)
+                    b=k*2.399+seed
+                    size=(.44-.23*f)*radius
+                    fringe.append((q0,q0+size*(.461*arm(b)-UP),size*.157,side(b),
+                                  size*.163*arm(b),shade,hue(lamp,'628943',.67)))
+    sprays(s,'Shingled blades',sprays_out,s.far,.31)
+    sprays(s,'Fresh growth and moss',fringe,s.far,.41)
+    sprays(s,'Hanging fronds',skirts,s.far or rx<2.431,.19)
 
 def buttresses(s,org,seed,scale,number=10,sidewall=0):
     for j in range(number):

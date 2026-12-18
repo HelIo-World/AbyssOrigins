@@ -5,6 +5,7 @@ Shader "Moss/Fourth/Kazura" {
    HLSLINCLUDE
    #include "../Studio.hlsl"
    #include "../ReachLight.hlsl"
+   #include "../DetailInstance.hlsl"
    TEXTURE2D(_Bristles); SAMPLER(sampler_Bristles);
    #include "Tidevine.hlsl"
    ENDHLSL
@@ -16,6 +17,7 @@ Shader "Moss/Fourth/Kazura" {
      #pragma target 4.5
      #pragma vertex vineVertex
      #pragma fragment vinePaint
+     #pragma multi_compile _ LOD_FADE_CROSSFADE
      #pragma multi_compile_instancing
      #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
      #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_HIGH
@@ -28,7 +30,8 @@ Shader "Moss/Fourth/Kazura" {
      HLSLPROGRAM
      #pragma target 4.5
      #pragma vertex vineVertex
-     #pragma fragment onlyDepth
+     #pragma fragment detailDepth
+     #pragma multi_compile _ LOD_FADE_CROSSFADE
      #pragma multi_compile_instancing
      ENDHLSL
    }
@@ -39,7 +42,8 @@ Shader "Moss/Fourth/Kazura" {
      HLSLPROGRAM
      #pragma target 4.5
      #pragma vertex vineVertex
-     #pragma fragment flatNormal
+     #pragma fragment detailNormal
+     #pragma multi_compile _ LOD_FADE_CROSSFADE
      #pragma multi_compile_instancing
      ENDHLSL
    }
@@ -50,7 +54,8 @@ Shader "Moss/Fourth/Kazura" {
      HLSLPROGRAM
      #pragma target 4.5
      #pragma vertex catchLight
-     #pragma fragment nullColor
+     #pragma fragment detailShadow
+     #pragma multi_compile _ LOD_FADE_CROSSFADE
      #pragma multi_compile_instancing
      ENDHLSL
    }

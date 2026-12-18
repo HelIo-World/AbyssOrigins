@@ -10,7 +10,7 @@ try {
     $dll="$EditorData/Managed/UnityEngine"
     $env:MONO_PATH=$dll
     $dest='Proof/LayerSky'
-    $code=@('Assets/Moss/LayerSky/FaultWall.cs','Assets/Moss/LayerSky/Editor/FaultCarving.cs','Assets/Moss/LayerSky/Editor/FaultRelief.cs','Tests/LayerSky/Quarry.cs')
+    $code=@('Assets/Moss/Reach/DetailBlend.cs','Assets/Moss/LayerSky/FaultWall.cs','Assets/Moss/LayerSky/Editor/FaultCarving.cs','Assets/Moss/LayerSky/Editor/FaultRelief.cs','Tests/LayerSky/Quarry.cs')
     $code+='Assets/Moss/Reach/Descent.cs'
     $code+='Assets/Moss/Reach/LowerAbyss.cs'
     $code+='Assets/Moss/LayerSky/Editor/Lode.cs'

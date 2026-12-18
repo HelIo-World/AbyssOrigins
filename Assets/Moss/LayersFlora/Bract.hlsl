@@ -1,5 +1,7 @@
 #ifndef FOURTH_BRACT
 #define FOURTH_BRACT
+#include "../FrondRib.hlsl"
+#include "../DetailCoverage.hlsl"
 struct Sprout {float4 root;float4 pose;};
 StructuredBuffer<Sprout> _Growth;
 float _Family;
@@ -25,7 +27,11 @@ Screen rootVertex(Source a,uint number:SV_InstanceID){
     int kind=(int)_Family;
     float tiltY=sqrt(saturate(1.-dot(s.pose.xy,s.pose.xy)));
     float3 up=float3(s.pose.x,tiltY,s.pose.y);
-    float spin=s.pose.z*6.283185;
+    float width=floor(s.pose.z)*(1./512.);
+    float spin=frac(s.pose.z)*6.283185;
+    float tag=floor(s.pose.w*(1./16.));
+    s.pose.w-=16.*tag;
+    float lodPair=tag==0.?0.:tag<128.?-tag*(1./128.):(tag-128.)*(1./128.);
     float clock=_MossTime;
     float3 eye=GetCameraPositionWS();
     float phase=wavePhase(p,clock);
@@ -42,16 +48,12 @@ Screen rootVertex(Source a,uint number:SV_InstanceID){
     float h=a.xyz.y;
     float3 n=u*a.normal.x+up*a.normal.y+v*a.normal.z;
     float2 breadth=a.xyz.xz;
-    if(kind==1){
-        float d=distance(p,eye);
-        // One survivor in four, sixteen and sixty-four respectively. Retain
-        // the oblique white mass of the tops at grazing view; do not make
-        // the stalks longer as the camera recedes.
-        float factor=.74*smoothstep(10.5,13.,d)+1.23*smoothstep(18.,23.,d)
-            +2.15*smoothstep(33.,42.,d);
-        breadth*=1.+factor*lerp(.276,1.,smoothstep(.16,.246,h));
+    // Thin a fading bloom around its own axis. Do not lower the flower
+    // head, change the wind phase, or fatten distant stems into trunks.
+    if(kind<2){
+        float spread=kind==1?lerp(.185,1.,smoothstep(.16,.246,h)):1.;
+        breadth*=min(1.,width)+max(width-1.,0.)*spread;
     }
-    if(kind==0)breadth*=1.+.327*smoothstep(9.4,12.,distance(p,eye));
     float3 local=u*breadth.x+up*h+v*breadth.y;
     float bend=smoothstep(.002,kind==6?.96:.234,h);
     if(kind!=8){
@@ -61,7 +63,7 @@ Screen rootVertex(Source a,uint number:SV_InstanceID){
         n-=gust*bend*spring*float3(.431,0.,.283);
         // Every blade keeps its base. Open a narrow corridor for the shoes.
         if(_TravelerFoot.w>.5){
-            float3 delta=p-_TravelerFoot.xyz;
+            float3 delta=nearestWalker(p);
             float2 r=delta.xz;
             float pressure=(1.-smoothstep(.022,.196,dot(r,r)))*(1.-smoothstep(.097,.322,abs(delta.y)));
             float push=pressure*saturate(h*11.);
@@ -83,13 +85,14 @@ Screen rootVertex(Source a,uint number:SV_InstanceID){
     o.coord=p+local*s.root.w;
     o.pos=meadowClip(o.coord);
     o.norm=n;
-    o.swatch=half4(colour,1.);
+    o.swatch=half4(colour,lodPair);
     o.tex=a.tex;
     o.ao=a.ao;
     o.local=float3(h,tint,site);
     return o;
 }
-half4 undergrowth(Screen i):SV_Target{
+half4 undergrowth(Screen i,out uint mask:SV_Coverage):SV_Target{
+    mask=detailCoverage(i.swatch.a,i.pos.xy);
     float3 p=i.coord;
     waterLimit(p);
     int leaf=(int)round(i.tex.z);
@@ -110,14 +113,22 @@ half4 undergrowth(Screen i):SV_Target{
             float2 uv=i.tex.xy;
             float sharp=1.-smoothstep(.082,.46,length(fwidth(uv)));
             float k=abs(uv.x);
-            float grain=.927+.073*cos(7.63*uv.x-.731*uv.y);
-            float ridge=pow(saturate(1.-k),7.)*smoothstep(.024,.381,uv.y)*(1.-smoothstep(.596,.98,uv.y));
+            // Pale inner petal with a scalloped blush border. The width is
+            // analytic in petal UVs so it also survives the mid-distance fan.
+            float y=uv.y;
+            float serration=.009*sin(64.*uv.x+24.*y)+.005*sin(107.*uv.x-31.*y);
+            float border=y+.44*k*k+.121*k+serration*sharp;
+            float aa=.021+min(.18,.7*fwidth(border));
+            float centre=1.-smoothstep(.634-aa,.634+aa,border);
+            float blush=1.-smoothstep(.012,.035+aa,abs(border-.627));
+            float spine=(1.-smoothstep(.009,.043+.23*aa,k))*(1.-smoothstep(.43,.78,y));
+            float forks=pow(.5+.5*cos(21.36*k-12.1*y),5.);
+            float shade=1.-smoothstep(.102,.39,y);
             float lavender=smoothstep(.674,.987,k);
-            float veins=pow(.5+.5*cos(14.3*k-4.1*uv.y),8.);
-            float throat=1.-smoothstep(.127,.56,uv.y);
-            outputColour*=1.-sharp*(.522*(1.-grain)+float3(.106,.155,.069)*ridge+.064*lavender
-                +float3(.062,.083,.038)*veins*throat);
-            outputColour*=1.-float3(.033,.052,.021)*throat;
+            outputColour*=1.-sharp*(.021*(1.-cos(7.63*uv.x-.731*uv.y))+float3(.114,.128,.083)*centre
+                +float3(.043,.103,.081)*blush+float3(.091,.108,.076)*spine+.029*lavender
+                +float3(.02,.026,.011)*forks*centre);
+            outputColour*=1.-float3(.066,.091,.05)*shade;
             float gloss=pow(saturate(dot(n,SafeNormalize(L+gladeView(p)))),19.);
             outputColour+=sun*gloss*(.019+.052*lavender)*float3(1.,.964,1.069);
         }
@@ -134,6 +145,7 @@ half4 undergrowth(Screen i):SV_Target{
         float contact=.73+.27*saturate(i.ao.x);
         outputColour=c*direct*contact;
         if(leaf==104||leaf==51||leaf==133||leaf==134){
+            if(leaf==104&&i.tex.w== -1.)outputColour=flutedStem(i.tex.xy,outputColour);
             float v=saturate(i.tex.y);
             float root=smoothstep(-.014,.144,i.local.x);
             float edge=abs(i.tex.x);

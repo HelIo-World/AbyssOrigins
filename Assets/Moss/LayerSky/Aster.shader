@@ -9,6 +9,8 @@ SubShader{
  HLSLINCLUDE
  #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
  #include "Ray.hlsl"
+ #include "../DetailCoverage.hlsl"
+ float _ReliefPair;
  TEXTURE2D(_Bristles); SAMPLER(sampler_Bristles);
  TEXTURE2D(_SilkField); SAMPLER(sampler_SilkField);
  TEXTURE3D(_CloudVein); SAMPLER(sampler_CloudVein);
@@ -52,7 +54,8 @@ SubShader{
  float4 fluid(float3 st,float lod){
     return SAMPLE_TEXTURE3D_LOD(_CloudVein,sampler_CloudVein,st,max(lod,0.));
  }
- half4 stonePixel(View i):SV_Target {
+ half4 stonePixel(View i,out uint mask:SV_Coverage):SV_Target{
+    mask=detailCoverage(_ReliefPair,i.pos.xy);
     float3 p=i.p;
     float3 ray=GetCameraPositionWS()-p;
     float d=max(length(ray),.02);
@@ -190,8 +193,8 @@ SubShader{
     float aerial=.345+.42*smoothstep(17.,124.,d)+.229*smoothstep(119.,305.,d);
     return half4(reachAir(max(.0003,rgb),GetCameraPositionWS()-ray*aerial),1.);
  }
- half4 normalView(View i):SV_Target{return half4(SafeNormalize(i.n),0.);}
- half writeDepth(View i):SV_Target{return i.pos.z;}
+ half4 normalView(View i,out uint mask:SV_Coverage):SV_Target{mask=detailCoverage(_ReliefPair,i.pos.xy);return half4(SafeNormalize(i.n),0.);}
+ half writeDepth(View i,out uint mask:SV_Coverage):SV_Target{mask=detailCoverage(_ReliefPair,i.pos.xy);return i.pos.z;}
  ENDHLSL
  Pass{
     Name "Eroded ledges"

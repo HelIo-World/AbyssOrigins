@@ -32,7 +32,7 @@ def run(options):
             target='Proof/LayersFlora/ShoulderSurvey.tsv'
             if target not in original:raise RuntimeError("Update shoulder report target")
             driver.write_text(original.replace(target,'Proof/Goblet/Crossings/ShoulderSurvey.tsv'),encoding='utf-8')
-        files=[d/'Renderer.cs',d/'Landmarks.cs',src/'Descent.cs',src/'FourthGround.cs',src/'IFourthSoil.cs',
+        files=[src/'DetailBlend.cs',d/'Renderer.cs',d/'Landmarks.cs',src/'Descent.cs',src/'FourthGround.cs',src/'IFourthSoil.cs',
                Path(__file__).with_name('Sweep.cs'),driver]
         exe=d/'Crossings.exe'
         args=[runner,compiler,'/nologo','/nowarn:0436,0219,0169,0414,0649','/langversion:preview',

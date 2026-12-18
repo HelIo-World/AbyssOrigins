@@ -27,9 +27,10 @@ Screen weir(Source a){
         p+=float3(.036*sin(phase),.018*cos(phase*.84),.05*sin(phase*.716))*weight;
     }else if(kind==41&&_Pond.y>.0){
         float channel=smoothstep(-.11,.245,a.ao.y-abs(a.tex.x));
-        float2 q=p.xz+float2(.19,.79)*t;
-        float size=1.-smoothstep(.3,3.5,distance(p.xz,float2(-10.7,20.61)));
-        p.y+=_Pond.y*channel*(.006*sin(dot(q,float2(1.01,9.6)))+.004*cos(dot(q,float2(7.8,-3.3)))+.027*size*sin(distance(p.xz,float2(-10.7,20.61))*12.-t*6.));
+        float2 basin=brookLocal(p).xz;
+        float2 q=basin+float2(.19,.79)*t;
+        float size=1.-smoothstep(.3,3.5,distance(basin,float2(-10.7,20.61)));
+        p.y+=_Pond.y*channel*(.006*sin(dot(q,float2(1.01,9.6)))+.004*cos(dot(q,float2(7.8,-3.3)))+.027*size*sin(distance(basin,float2(-10.7,20.61))*12.-t*6.));
     }
     o.coord=lerp(o.coord,p,_LayerMix.w);
     o.pos=meadowClip(o.coord);
@@ -37,7 +38,7 @@ Screen weir(Source a){
 }
 float4 cataract(Screen i,int k,Light sun,float3 V,float t){
     float2 u=i.tex.xy;
-    float3 p=i.coord;
+    float3 p=brookLocal(i.coord);
     float e=saturate(abs(u.x*2.-1.));
     if(k==48||k==49){
         float age=i.ao.y;

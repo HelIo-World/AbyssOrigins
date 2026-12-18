@@ -11,7 +11,10 @@ Shader "Moss/Ink wash" {
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
     #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
     float4 _Wash;
-    float4 _TravelerFoot;
+    float4 _TravelerFoot,_WalkerA,_WalkerB;
+    float preserveInk(float3 d){
+        return 1.-smoothstep(.403,.466,length(float3(d.x,d.z,1.61*max(0.,abs(d.y-.61)-.58))));
+    }
     float4 _TravelerRight;
     float4 sampleInk(float2 uv){
         float3 c=SAMPLE_TEXTURE2D_X_LOD(_BlitTexture,sampler_LinearClamp,uv,0.).rgb;
@@ -34,7 +37,8 @@ Shader "Moss/Ink wash" {
         float3 w=ComputeWorldSpacePosition(t,z,UNITY_MATRIX_I_VP);
         float3 gap=w-_TravelerFoot.xyz;
         float cover=saturate(_TravelerRight.w+_TravelerFoot.w);
-        float protect=1.-smoothstep(.403,.466,length(float3(gap.x,gap.z,1.61*max(0.,abs(gap.y-.61)-.58))));
+        float protect=preserveInk(gap);
+        if(_WalkerA.w>.5)protect=max(protect,max(preserveInk(w-_WalkerA.xyz),preserveInk(w-_WalkerB.xyz)));
         float amount=(.27+.73*smoothstep(1.27,7.47,depth))*_Wash.x*(1.-protect*cover);
         float2 uvScale=float2(1./_ScreenParams.x,1./_ScreenParams.y)*clamp(_ScreenParams.y/1080.,.73,2.)*_Wash.y;
         float2 u=uvScale*float2(.828,.428);

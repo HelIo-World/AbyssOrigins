@@ -25,6 +25,8 @@ public sealed class LayersFlora : IDisposable
     readonly FourthBeds grid=new FourthBeds();
     readonly Windward flocks;
     FrostGlen scree;
+    public int ColdBlends=>scree?.Blends??0;
+    public int ColdInstant=>scree?.Instant??0;
     public int ColdDraws=>scree?.Draws??0;
     public int ColdTriangles=>scree?.Triangles??0;
     public int ColdPieces=>scree?.Count??0;
@@ -84,13 +86,15 @@ public sealed class LayersFlora : IDisposable
             var band=flora[id];
             var args=new GraphicsBuffer.IndirectDrawIndexedArgs[3];
             for(int i=0;i<3;i++){
-                float radius=i==0?band.near*1.12f:i==1?band.mid*1.12f:band.end;
+                // The last outgoing plant can be at 1.091 x 1.09 times
+                // the nominal radius. Both meshes share that fringe.
+                float radius=i==0?band.near*1.20f:i==1?band.mid*1.20f:band.end;
                 float per=4*band.blocks*band.blocks;
                 int limit=Capacity(radius,per);
                 if(i==2&&id==1){
                     // Overestimate full disks rather than assuming the camera
                     // will only see a wedge. See the nested ranks in Seedhead.
-                    limit=Capacity(13,64)+Capacity(23,16)+Capacity(42,4)+Capacity(band.end,1);
+                    limit=Capacity(16,64)+Capacity(25,16)+Capacity(42,4)+Capacity(54,2)+Capacity(band.end,1);
                 }
                 if(i==2&&id==0)limit=Capacity(12,64)+Capacity(band.end,16);
                 capacity[i]=limit;
@@ -141,12 +145,19 @@ public sealed class LayersFlora : IDisposable
             RenderPipelineManager.beginCameraRendering+=Draw;
         }catch{Dispose();throw;}
     }
+#if UNITY_EDITOR
+    // Fixed-step motion checks should exercise the same upload limits as play.
+    public bool PreviewStreaming { get; set; }
+#endif
     public void Tick(Vector3 feet,float time,IFourthSoil ground){
         if(disposed||points==null||!camera)return;
         planted=ground!=null;
         if(!planted)return;
         player=feet;clock=time;
-        int budget=Application.isPlaying?(grid.PlotCount==0?11000:2540):int.MaxValue;
+        int budget=grid.PlotCount==0?11000:2540;
+#if UNITY_EDITOR
+        if(!Application.isPlaying&&!PreviewStreaming)budget=int.MaxValue;
+#endif
         batch.count=0;
         grid.Tick(feet,ground,upload,budget);
         if(batch.count==0)return;
@@ -228,7 +239,7 @@ public sealed class LayersFlora : IDisposable
                 SurfaceDraws++;
             }
         }
-        scree?.Draw(ref draw,eye,frustum);
+        scree?.Draw(ref draw,eye,frustum,clock);
         FlightDraws=flocks.Draw(ref draw,grid,clock,eye,frustum);
     }
     public void Dispose(){

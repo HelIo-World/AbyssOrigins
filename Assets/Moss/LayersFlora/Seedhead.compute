@@ -57,7 +57,7 @@ float planting(int kind,int site,float belt,float wet){
         else if(site==10||site==5)density=.018*scatter;
         else density=.019+.143*scatter;
     }else if(kind==1){
-        if(garden)density=.061+.927*smoothstep(.201,.713,belt);
+        if(garden)density=.009+.983*smoothstep(.323,.651,belt);
         else if(site==4)density=.061+.71*scatter;
         else if(grove)density=.002+(site==3?.114:.047)*scatter;
     }else if(kind==2){
@@ -94,32 +94,82 @@ float heightFactor(int kind,float seed,float patch,int site){
     if(kind==7)return .21+.53*seed;
     return .628+.58*seed;
 }
-// Each complete 1m region has exactly one 1/64 survivor, four 1/16
-// survivors and sixteen 1/4 survivors. The widening of the distant blades
-// is performed in the vertex shader. Reduced populations have hard maxima.
+// Each square metre retains 16, then 4, 2 and finally 1 nested survivor.
+// The nested ranks also give the append buffers a strict upper bound.
 uint2 election(uint2 group,uint salt){
     uint q=mixBits(group.x*0x8da6b343u^group.y*0xd8163841u^salt);
     return uint2(q,q>>15)&1u;
 }
 uint2 familyRank(uint2 key){
-    // Choose one survivor per 2x2, then one per four winners, then one per
-    // sixteen. A single offset per metre would stamp little rows of flowers.
+    // Pick one survivor per 2x2, then one per four winners. A single
+    // offset per metre would stamp little rows of flowers.
     uint2 rank=(key^election(key>>1,0x782abda5u))&1u;
-    rank|=(((key>>2)^election(key>>3,0x85f0c2f3u))&1u)<<2;
     rank|=(((key>>1)^election(key>>2,0x2cf7a42du))&1u)<<1;
+    rank|=(((key>>2)^election(key>>3,0x85f0c2f3u))&1u)<<2;
     return rank;
 }
-float retention(uint2 code,float dist,float seed,bool star){
-    float fade=1.;
-    if(any(code&1u)){
-        float edge=star?13.:12.;
-        fade=1.-smoothstep(edge-3.17+seed*1.62,edge-.62+seed*.62,dist);
-    }else if(star&&any(code&3u)){
-        fade=1.-smoothstep(17.+seed*2.,22.+seed,dist);
-    }else if(star&&any(code&7u)){
-        fade=1.-smoothstep(32.+seed*4.,39.+seed*3.,dist);
+// A dense bed contains every corner of its parents. Sample the same
+// world lattice on either side of a streaming upgrade, and blend the
+// intervening slopes/fertility only as the traveller approaches. The outer
+// edge of each band lies inside the minimum guaranteed FourthBeds radius.
+struct SoilPoint {float2 soil,grade;float cover;int site;};
+SoilPoint groundAt(float4 bed,float2 within,uint divisions){
+    uint order=(uint)bed.w;
+    uint stride=order/divisions;
+    float2 tile=within*divisions;
+    uint2 uv=(uint2)tile;
+    float2 u=frac(tile);
+    uint first=(uint)bed.z+(uv.x+uv.y*(order+1u))*stride;
+    uint row=(order+1u)*stride;
+    float3 a=_Land[first].xyz,b=_Land[first+stride].xyz,c=_Land[first+row].xyz,d=_Land[first+row+stride].xyz;
+    float lo=min(min(a.x,b.x),min(c.x,d.x)),hi=max(max(a.x,b.x),max(c.x,d.x));
+    SoilPoint q;
+    q.cover=(min(min(a.z,b.z),min(c.z,d.z))>.5&&hi-lo<=4.7/divisions+.096)?1.:0.;
+    q.soil=lerp(lerp(a.xy,b.xy,u.x),lerp(c.xy,d.xy,u.x),u.y);
+    q.grade=-.25*divisions*float2(lerp(b.x-a.x,d.x-c.x,u.y),lerp(c.x-a.x,d.x-b.x,u.x));
+    q.site=(int)(u.y>.5?(u.x>.5?d.z:c.z):(u.x>.5?b.z:a.z));
+    return q;
+}
+SoilPoint rootSoil(float4 bed,float2 within,float away){
+    uint parent=away<4.?8u:away<13.5?4u:2u;
+    float blend=parent==8u?1.-smoothstep(1.6,3.96,away):
+                parent==4u?1.-smoothstep(5.,13.4,away):1.-smoothstep(14.,23.7,away);
+    uint fine=min(parent*2u,(uint)bed.w);
+    uint coarse=min(parent,(uint)bed.w);
+    SoilPoint a=groundAt(bed,within,blend>=1.?fine:coarse);
+    [branch]if(blend>0.&&blend<1.&&coarse!=fine){
+        SoilPoint b=groundAt(bed,within,fine);
+        float presence=lerp(a.cover,b.cover,blend);
+        if(a.cover==0.)a=b;
+        else if(b.cover>0.){
+            a.soil=lerp(a.soil,b.soil,blend);
+            a.grade=lerp(a.grade,b.grade,blend);
+            if(blend>.5)a.site=b.site;
+        }
+        a.cover=presence;
     }
-    return fade;
+    return a;
+}
+// Four neighbours trade area continuously. The three thinner flowers keep
+// their height and wind phase all the way to a subpixel width. Only their
+// surviving neighbour gets broader. Avoid an expanding belt of new stems.
+float canopyWidth(uint2 rank,float dist,float jitter,bool flower){
+    float t=flower?smoothstep(8.7+1.7*jitter,14.+2.*jitter,dist):
+                   smoothstep(7.8+1.3*jitter,11.4+.6*jitter,dist);
+    float remain=1.-t;
+    if(any(rank&1u))return remain;
+    float broad=sqrt(1.+(flower?2.12:.79)*(1.-remain*remain));
+    if(!flower)return broad;
+    float outer=1.-smoothstep(14.+2.4*jitter,21.6+3.4*jitter,dist);
+    if(any(rank&3u))return broad*outer;
+    broad*=sqrt(1.+2.14*(1.-outer*outer));
+    float penultimate=1.-smoothstep(26.+3.*jitter,37.+5.*jitter,dist);
+    if(rank.x&4u)return broad*penultimate;
+    broad*=sqrt(1.+.66*(1.-penultimate*penultimate));
+    // At the horizon the same root carries a little more of the patch.
+    // Keep a non-uniform edge so a white band never follows the camera.
+    float last=1.-smoothstep(38.+4.*jitter,49.+5.*jitter,dist);
+    return broad*((rank.y&4u)?last:sqrt(1.+.62*(1.-last*last)));
 }
 void plant(uint cellId,uint2 lane,bool dense){
     float4 bed=_Cells[_StartCell+cellId];
@@ -133,23 +183,17 @@ void plant(uint cellId,uint2 lane,bool dense){
     float flat2=dot(sight,sight);
     if(flat2>=_Stops.z*_Stops.z)return;
     uint2 code=0;
-    if(dense&&kind<2&&flat2>81.)code=familyRank(coord);
-    if(dense&&kind<2&&flat2>=144.){
-        if((kind==0||flat2>=169.)&&any(code&1u))return;
-        if(kind==1&&flat2>=529.&&any(code&3u))return;
-        if(kind==1&&flat2>=1764.&&any(code&7u))return;
+    if(dense&&kind<2){
+        code=familyRank(coord);
+        if(flat2>=(kind==0?144.:256.)&&any(code&1u))return;
+        if(kind==1&&flat2>=625.&&any(code&3u))return;
+        if(kind==1&&flat2>=1764.&&(code.x&4u))return;
+        if(kind==1&&flat2>=2916.&&(code.y&4u))return;
     }
-    uint order=(uint)bed.w;
-    float2 tile=within*order;
-    uint2 uv=(uint2)tile;
-    float2 u=frac(tile);
-    uint first=(uint)bed.z+uv.x+uv.y*(order+1u);
-    float4 a=_Land[first],b=_Land[first+1],c=_Land[first+order+1],d=_Land[first+order+2];
-    if(min(min(a.z,b.z),min(c.z,d.z))<.5)return;
-    float lo=min(min(a.x,b.x),min(c.x,d.x)),hi=max(max(a.x,b.x),max(c.x,d.x));
-    if(hi-lo>4.7/bed.w+.096)return;
-    float2 soil=lerp(lerp(a.xy,b.xy,u.x),lerp(c.xy,d.xy,u.x),u.y);
-    int site=(int)(u.y>.5?(u.x>.5?d.z:c.z):(u.x>.5?b.z:a.z));
+    SoilPoint tile=rootSoil(bed,within,distance(xz,_Walking.xz));
+    if(tile.cover<=0.)return;
+    float2 soil=tile.soil;
+    int site=tile.site;
     float3 seed=float3(xz.x,soil.x,xz.y);
     float dist=length(seed-_Observer.xyz);
     float end=kind==1&&site!=7?25.7:_Stops.z;
@@ -164,19 +208,29 @@ void plant(uint cellId,uint2 lane,bool dense){
             .192*sin(xz.y*.749+.071*xz.x)+.139*cos(xz.x*.938-xz.y*.374);
         float mass=.49+.264*sin(xz.x*.129+xz.y*.165+.532*sin(.218*xz.y))+
             .211*sin(xz.y*.112-.154*xz.x);
-        belt=saturate(.491+(belt-.48)*.516+(drift-.49)*.508+(mass-.49)*.537);
+        // The grass continues below a patch of blooms. Only flowers
+        // bunch together against windbreaks, leaving irregular green bays.
+        if(kind==1){
+            float bank=sin(xz.x*.214-xz.y*.156+2.71*mass+1.84*drift);
+            float spill=smoothstep(.21,.78,drift+.147*bank+.061*(belt-.43));
+            belt=saturate(.454+.251*(belt-.48)+.669*(spill-.5)+.542*(mass-.49)+.097*bank);
+        }else belt=saturate(.491+(belt-.48)*.516+(drift-.49)*.508+(mass-.49)*.537);
     }
-    if(rnd(choice)>=planting(kind,site,belt,soil.y))return;
+    float room=planting(kind,site,belt,soil.y)-rnd(choice);
+    if(room<=0.)return;
     float2 curl=pair(mixBits(h^0xfac18765u));
     float tint=rnd(mixBits(h^0x3289411du));
     float fade=1.-smoothstep(end*(.71+.107*curl.y),end,dist);
+    float fringe=smoothstep(0.,kind==1&&site==7?.064:.009,room)*tile.cover;
+    float width=1.;
     if(dense&&kind<2){
-        if(flat2<=81.&&dist>8.81)code=familyRank(coord);
-        fade*=retention(code,dist,tint,kind==1);
-    }
+        width=canopyWidth(code,dist,offset.x,kind==1)*fringe*fade;
+        if(width<.017)return;
+        fade=1.;
+    }else fade*=fringe;
     if(fade<.024)return;
     float extent=heightFactor(kind,curl.x,belt,site);
-    float2 grade=-.25*bed.w*float2(lerp(b.x-a.x,d.x-c.x,u.y),lerp(c.x-a.x,d.x-b.x,u.x));
+    float2 grade=tile.grade;
     float3 up=normalize(float3(grade.x,1,grade.y));
     float slope=kind==0||kind==2?.73:kind==7?.275:.42;
     float2 tilt=up.xz*slope+(curl-.5)*(kind==1?.26:.18);
@@ -207,17 +261,45 @@ void plant(uint cellId,uint2 lane,bool dense){
         float clearance=saturate((foot.y-.205)/max(.19,high));
         fade*=lerp(1.,lerp(.091,1.,clearance),align*(1.-smoothstep(.83,1.,t))*smoothstep(-.21,.06,foot.y));
     }
-    float bound=(kind==6||kind==7)?1.22:kind==0?.28:kind==1?.49:.63;
-    [unroll]for(int j=0;j<6;j++)if(dot(float4(seed,1.),_Edges[j]) < -bound)return;
+    float3 centre=seed;
+    float bound=(kind==6||kind==7)?1.22:kind==0?.28:.63;
+    if(kind==1){
+        // Ivory spans [-.015, .305] along its stem. Centre the sphere on the
+        // tilted axis, not underground. Only distant, widened heads need
+        // the full margin. Include the maximum gust and shoe displacement.
+        float scale=extent*fade;
+        float3 axis=float3(tilt.x,sqrt(saturate(1.-dot(tilt,tilt))),tilt.y);
+        centre+=axis*(.145*scale);
+        float radius=.11*(width+.002);
+        bound=(sqrt(.164*.164+radius*radius)+.099)*scale+.008;
+        float2 toFeet=seed.xz-_Walking.xz;
+        if(dot(toFeet,toFeet)<.36)bound+=.55*scale;
+    }
+    [unroll]for(int j=0;j<6;j++)if(dot(float4(centre,1.),_Edges[j]) < -bound)return;
     if(fade<.012)return;
     float roll=rnd(mixBits(h^0xc97bf051u));
     Sprout sprout;
     sprout.root=float4(seed,extent*fade);
-    sprout.pose=float4(tilt,roll,(float)site+.99*(.748*tint+.252*belt));
-    float zone=lerp(.899,1.101,rnd(mixBits(h^0x7f457c15u)));
-    if(dist<_Stops.x*zone)_Precise.Append(sprout);
-    else if(dist<_Stops.y*zone)_Simple.Append(sprout);
-    else _Slight.Append(sprout);
+    // Quantized breadth occupies the integer part of the turn; a signed
+    // coverage pair uses the high bits of site+tint. No extra GPU streams.
+    sprout.pose=float4(tilt,round(width*512.)+roll,(float)site+.99*(.748*tint+.252*belt));
+    float zone=lerp(.909,1.091,rnd(mixBits(h^0x7f457c15u)));
+    float2 band=dist/(_Stops.xy*zone);
+    if(band.x<=.91)_Precise.Append(sprout);
+    else if(band.x<1.09){
+        float tag=1.+round(126.*smoothstep(.91,1.09,band.x));
+        sprout.pose.w+=16.*tag;
+        _Precise.Append(sprout);
+        sprout.pose.w+=2048.;
+        _Simple.Append(sprout);
+    }else if(band.y<=.91)_Simple.Append(sprout);
+    else if(band.y<1.09){
+        float tag=1.+round(126.*smoothstep(.91,1.09,band.y));
+        sprout.pose.w+=16.*tag;
+        _Simple.Append(sprout);
+        sprout.pose.w+=2048.;
+        _Slight.Append(sprout);
+    }else _Slight.Append(sprout);
 }
 [numthreads(8,8,1)]
 void Sow(uint3 group:SV_GroupID,uint3 worker:SV_GroupThreadID){

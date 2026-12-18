@@ -17,8 +17,10 @@ public sealed partial class GalleryWalk {
     public bool MapOpen=>journal?.IsOpen??false;
     public int LastLanding=>outing?.landing??-1;
 
-    // The atlas, studio return and remote views all use one playable actor.
-    public bool TravelTo(int site){
+    // The atlas, studio return and world stream share the active leader.
+    public bool TravelTo(int site)=>EnterLayer(site,false);
+    public bool WalkFromBrook()=>EnterLayer(Meadow,true);
+    bool EnterLayer(int site,bool fromBrook){
         if(studio||!FindSubject()||(uint)site>=Book.Length)return false;
         if(!OnLayer){
             if(mode!=Presentation.Fixed)StopPath();
@@ -27,11 +29,15 @@ public sealed partial class GalleryWalk {
             layer=new FourthWorld(lens,floor);
         }
         var soil=(FourthGround)outing.ground;
-        var p=Stop(site);
+        var p=fromBrook?TrailGround.Spawn+Vector3.right*BrookField.X:Stop(site);
         soil.Locate(Book[site].s);
+        if(fromBrook){
+            soil.Follow(p);
+            p.y=soil.Height(p.x,p.z);
+        }
         if(!soil.CanStand(p))throw new System.InvalidOperationException("Blocked landmark "+Book[site].label);
-        float yaw=Yaw(Book[site].s)+Book[site].dir;
-        outing.landing=site;
+        float yaw=fromBrook?-20:Yaw(Book[site].s)+Book[site].dir;
+        outing.landing=fromBrook?-1:site;
         MarkArrival();
         BeginHike(p,yaw);
         return true;

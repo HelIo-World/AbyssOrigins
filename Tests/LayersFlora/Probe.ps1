@@ -17,7 +17,7 @@ try{
         "/reference:$EditorData/MonoBleedingEdge/lib/mono/4.5/Facades/netstandard.dll",
         'Assets/Moss/Reach/IFourthSoil.cs',"$src/FourthBeds.cs","$src/FourthFlight.cs")
     . "$PSScriptRoot/Planted.ps1"
-    & $mono $csc @flags /target:library "$dest/Planted.cs" "/out:$dest/Greenhouse.dll" "/reference:$engine/UnityEditor.CoreModule.dll" "/reference:$engine/UnityEngine.JSONSerializeModule.dll" "$src/Editor/LayersFloraBuild.cs" "$src/FourthPlants.cs" "$src/LayersFlora.cs" "$src/Kazura.cs" "$src/Windward.cs" "$src/FrostGlen.cs" "$src/Editor/FrostLayout.cs" "Assets/Moss/Reach/Descent.cs" "Assets/Moss/Reach/Boughs.cs"
+    & $mono $csc @flags /target:library "$dest/Planted.cs" "/out:$dest/Greenhouse.dll" "/reference:$engine/UnityEditor.CoreModule.dll" "/reference:$engine/UnityEngine.JSONSerializeModule.dll" "$src/Editor/LayersFloraBuild.cs" "$src/FourthPlants.cs" "$src/LayersFlora.cs" "$src/Kazura.cs" "$src/Windward.cs" "Assets/Moss/Reach/DetailBlend.cs" "$src/FrostGlen.cs" "$src/Editor/FrostLayout.cs" "Assets/Moss/Reach/Descent.cs" "Assets/Moss/Reach/Boughs.cs"
     if($LASTEXITCODE){throw 'Unity classes failed.'}
     & $mono $csc @flags /target:exe "/out:$dest/Plots.exe" Tests/LayersFlora/Plots.cs
     if($LASTEXITCODE){throw 'Ground cache test compilation failed.'}

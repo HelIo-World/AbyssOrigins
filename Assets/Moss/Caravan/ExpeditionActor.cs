@@ -80,7 +80,8 @@ public sealed partial class ExpeditionActor : PartyActor {
         float thigh=(k-h).magnitude,tibia=(a-k).magnitude,d=Clamp(dir.magnitude,.001f,thigh+tibia-.00003f);
         dir.Normalize();
         float along=(thigh*thigh+d*d-tibia*tibia)/(2*d);
-        var pole=Vector3.ProjectOnPlane(Vector3.back+Vector3.right*(side==0?-.075f:.075f),dir).normalized;
+        float turnout=(!mantle && rikoStride) ? .031f : .075f;
+        var pole=Vector3.ProjectOnPlane(Vector3.back+Vector3.right*((side*2-1)*turnout),dir).normalized;
         Vector3 knee=root+dir*along+pole*Sqrt(Max(0,thigh*thigh-along*along));
         float active=StrideAsset?1:Max(pace,Ease(.001f,.022f,Abs((target-a).y-(root-h).y)));
         knee=Vector3.Lerp(k+(root-h)*(1f-.5f),knee,active);

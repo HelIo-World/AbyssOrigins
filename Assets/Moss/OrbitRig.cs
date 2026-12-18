@@ -41,7 +41,21 @@ public sealed class OrbitRig {
     }
 
     bool returning,gradeAssist;
+    Vector3 previousFocus;
+    float pan;
+    public void Handoff(Vector3 feet,bool glide){
+        // Preserve the player's bearing, elevation and requested zoom.
+        // Start from the last *rendered* pivot on another quick switch.
+        previousFocus=lastFeet;
+        pan=glide&&framed?.32f:0;
+        if(pan>0)return;
+        lead=default;
+        anchor=feet;
+        Frame(feet,0,true,default,default);
+    }
+
     public void Reset(Vector3 feet,float yaw,float pitch=Inclination,float distance=Home){
+        pan=0;
         float arrivalPitch=Clamp(pitch,-13,64);
         returning=Abs(arrivalPitch-Inclination)>.01f;
         gradeAssist=ground is FourthGround;
@@ -56,7 +70,28 @@ public sealed class OrbitRig {
 
     static float Ease(float rate,float dt)=>1f-Exp(-rate*dt);
 
-    public void Step(Vector3 feet,Vector3 velocity,float facingYaw,Vector2 orbitDegrees,float zoom,float dt){
+    // Stay above the head immediately behind the leader in a tight lane.
+    // Reuse the existing grade assist so manual pitch always has priority.
+    float ClearancePitch(PartyTrail team,float yaw){
+        if(team==null||!gradeAssist)return 0;
+        Vector3 pivot=team[team.Leader].Position;
+        if(ground.Clearance(pivot.x,pivot.z)>.65f)return 0;
+        Vector3 look=new(Sin(yaw*Deg2Rad),0,Cos(yaw*Deg2Rad));
+        Vector3 right=new(look.z,0,-look.x);
+        float pitch=0;
+        for(int id=0;id<GalleryWalk.Members;id++){
+            if(id==team.Leader)continue;
+            var d=team[id].Position-pivot;
+            float back=-Vector3.Dot(d,look);
+            if(back<.35f||back>range+.2f)continue;
+            float weight=SmoothStep(1,0,InverseLerp(.20f,.58f,Abs(Vector3.Dot(d,right))));
+            float angle=Atan2(d.y+GalleryWalk.HeightFor(id)-.32f,back)*Rad2Deg;
+            pitch=Max(pitch,weight*Min(36f,angle));
+        }
+        return pitch;
+    }
+
+    public void Step(Vector3 feet,Vector3 velocity,float facingYaw,Vector2 orbitDegrees,float zoom,float dt,PartyTrail team=null){
         // Input is displacement since the previous frame, not degrees/sec.
         Yaw=Repeat(Yaw+orbitDegrees.x,360);
         // Look up at tall arrivals. Lower gently when setting out, yielding
@@ -65,6 +100,7 @@ public sealed class OrbitRig {
         if((returning||gradeAssist)&&velocity.sqrMagnitude>.012f){
             float horizonPitch=Inclination;
             if(gradeAssist&&ground is FourthGround slope)horizonPitch+=slope.RoadPitch(Yaw);
+            if(gradeAssist)horizonPitch=Max(horizonPitch,ClearancePitch(team,Yaw));
             tilt=Lerp(tilt,horizonPitch,Ease(returning?1.9f:3.2f,Clamp(dt,0,.16f)));
             if(Abs(tilt-horizonPitch)<.03f)returning=false;
         }
@@ -81,6 +117,10 @@ public sealed class OrbitRig {
         // A short lead in the direction of travel makes starts and stops soft.
         velocity.y=0;
         lead=Vector3.Lerp(lead,Vector3.ClampMagnitude(velocity*.095f,.174f),Ease(8,dt));
+        if(pan>0){
+            pan=Max(0,pan-dt);
+            feet=Vector3.Lerp(feet,previousFocus,SmoothStep(0,1,pan/.32f));
+        }
         var before=anchor;
         anchor=Vector3.Lerp(anchor,feet,Ease(20,dt));
         anchor.y=Lerp(before.y,feet.y,Ease(10,dt));

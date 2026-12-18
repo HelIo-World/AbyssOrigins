@@ -29,7 +29,14 @@ public sealed class TrailMotor {
         speed=0;
         stoppedPush=default;
     }
-    public void Step(Vector2 worldMove,bool run,float dt){
+    public void Step(Vector2 worldMove,bool run,float dt)=>
+        Advance(worldMove,Scale*(run?RunSpeed:WalkSpeed),dt);
+
+    // The AI specifies a speed in metres/sec, including catch-up. It never
+    // changes the player's scale, turn limits, braking or collision response.
+    internal void Follow(Vector2 velocity,float dt)=>Advance(velocity.normalized,velocity.magnitude,dt);
+
+    void Advance(Vector2 worldMove,float limit,float dt){
         if(!(dt>0))return;
         float wish=Clamp01(worldMove.magnitude);
         if(wish<.001f){
@@ -40,7 +47,7 @@ public sealed class TrailMotor {
         Vector2 input=wish>0?worldMove.normalized:Vector2.zero;
         // Even a slow frame cannot cross one 2 cm standing cell in a substep.
         dt=Min(dt,.25f);
-        float desired=wish*Scale*(run?RunSpeed:WalkSpeed);
+        float desired=wish*limit;
         int count=Max(1,CeilToInt(dt*Max(120f,Max(speed,desired)/.02f)));
         float h=dt/count;
         Vector2 p=new Vector2(Position.x,Position.z),start=p;

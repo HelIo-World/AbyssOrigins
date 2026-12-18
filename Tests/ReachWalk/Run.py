@@ -33,7 +33,7 @@ def slice_(text,left,right):
     return text[i:j]
 
 def prepare():
-    for f in ['TrailMotor.cs','TrailGround.cs','Reach/IFourthSoil.cs','Reach/Boughs.cs','Editor/WalkSurvey.cs']:
+    for f in ['PartyTrail.cs','TrailMotor.cs','TrailGround.cs','Reach/IFourthSoil.cs','Reach/Boughs.cs','Editor/WalkSurvey.cs']:
         script(f)
     script('Reach/Descent.cs',[('Quaternion.Euler(0,Yaw(s)+90,0)','LensBuffer.Euler(0,Yaw(s)+90,0)')])
     script('OrbitRig.cs',[('    float tilt,','    public string Trace;\n    float tilt,'),
@@ -80,8 +80,11 @@ public partial class TrailGround{
 }
 """)
     party=read('PartyWalk.cs')
-    scales=slice_(party,'    public static float WorldScale','    public static string PartyPath')
-    write('Proportions.cs',"""public sealed class GalleryWalk{
+    scales=slice_(party,'    public const int Members','    static readonly string[] names')+slice_(party,'    public static float WorldScale','    public static string PartyPath')
+    write('Proportions.cs',"""using UnityEngine;
+public partial class TrailGround{
+"""+slice_(party,'    public float Height(Vector3 world)', '}')+"""}
+public sealed class GalleryWalk{
     public int Hero;
 """+scales+"}\n")
     script_root=Path(__file__).parent
@@ -91,7 +94,7 @@ public partial class TrailGround{
     for src in ['Goblet/Mesh/HideoutFar.meshbin','Goblet/Mesh/SpringFar.meshbin','../Resources/Goblet/RootCuts.bytes']:
         names[src]=sha256((SOURCE/src).read_bytes()).hexdigest()
     (EVIDENCE/'Sources.sha256').write_text(''.join(f"{v}  Assets/Moss/{k}\n" for k,v in names.items()),encoding='utf-8')
-    return ('TrailMotor TrailGround IFourthSoil Boughs WalkSurvey Descent OrbitRig FourthGround Hollow '
+    return ('PartyTrail TrailMotor TrailGround IFourthSoil Boughs WalkSurvey Descent OrbitRig FourthGround Hollow '
             'Ornaments SightInput Proportions Isolation Runbook Pressure').split()
 
 def main():

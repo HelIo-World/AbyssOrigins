@@ -12,7 +12,7 @@ def crown(a,u,seed):
     stain=np.maximum(eye,.719*dimples)
     dark=soft(.112,.381,stain)
     violet=.317+.133*np.sin(a*3.+seed)+.07*np.cos(a*8.+.321*seed)+.338*u
-    base=hue('562260','a260ad',violet)
+    base=hue('4c245e','9256a8',violet)
     base=hue(base,'452148',dark)
     base=hue(base,'351633',soft(.371,.93,eye)*.629)
     edge=.374*soft(.0,.143,.143-abs(stain-.137))
@@ -45,6 +45,7 @@ def throat(s,foot,shell,r,h,seed,large):
     # exact surface. Most of their brightness comes from the URP rim term.
     from Swale import at
     a=.406+.057*sin(seed*1.123)
-    for k,(size,up,side) in enumerate([(.039,.79,0.),(.017,.826,-.031),(.011,.753,.019)]):
-        q=at(shell,up+.026*cos(seed),a+side)
+    for k,(size,up,side) in enumerate([(.055,.805,0.),(.026,.843,-.033),(.017,.771,.025)]):
+        y=up+.026*cos(seed)
+        q=at(shell,y+.046*sin(TAU*y),a+side)
         s.orb('Cold dew',q,v(1.,.896,.971)*r*size,'cbb0df',GLASS,8,5,weight=-6.)

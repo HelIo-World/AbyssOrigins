@@ -29,8 +29,9 @@ class Spill(Mineral):
         self.gullet()
         # Long cleavage lines propagated past the source shelf. The central
         # recessed face is deliberately left dark behind the brightest ribbon.
-        for j in range(self.detail(17,11)):
-            x=-8.86+(.93*j if self.hi else j*1.43)
+        for j in range(17):
+            if self.low and j%3==1:continue
+            x=-8.86+.93*j
             if abs(x)<1.96:continue
             y=13.7+6.9*(1+sin(1.14*j))+4.17*(1.-abs(x)/9.)
             a=abs(x)
@@ -44,8 +45,8 @@ class Spill(Mineral):
                 (9.,16.77,3.71,5.7,3.21),(10.91,8.94,2.14,5.,3.58),
                 (11.04,6.37,.41,4.74,3.38),(-10.11,5.58,.8,5.16,2.29),
                 (4.13,8.74,4.57,3.54,2.78),(-3.43,14.39,5.73,2.47,2.11)]
-        rand=seed(23115)
         for j,(x,y,z,w,d) in enumerate(shelves):
+            rand=seed(23115+j*311)
             side=np.sign(x);rise=(.071+.186*cos(.94*j))*side
             self.seam((x,0,z),y,w,d,j+35,SEDIMENT,slope=(rise,.12),height=rand.uniform(1.2,2.42))
             if self.hi:
@@ -70,8 +71,8 @@ class Spill(Mineral):
            (6.4,4.09,8.71,33.34,5.7,1.94),(9.03,3.72,12.14,29.81,4.53,1.1),
            (11.,.61,14.7,24.84,3.41,1.61),(13.,-.38,17.21,17.91,.61,1.36),
            (10.,-1.,8.13,14.41,.83,1.24),(-9.,-1.51,-12.73,14.21,1.82,1.47)]
-        rand=seed(875314)
         for j,(x,z,u,h,w,d) in enumerate(blades):
+            rand=seed(875314+j*761)
             y=rand.uniform(-2.7,.1)
             self.flake((x,y,z),(u,h,w),(d,1.161*d),j+710,TEAL if j%3==0 else COOL)
             for s in range(self.detail(2,1)):
@@ -80,6 +81,7 @@ class Spill(Mineral):
                 a=rand.uniform(.886,1.13)
                 self.flake((tx,-1,z-.36*d),(u+sh*d,h*rand.uniform(.62,.96),w-.61*d),
                     (.536*d,a*d),j*52+s,('334e59','809787') if s else COOL)
+        rand=seed(977173)
         for j in range(self.detail(21,11)):
             x=rand.uniform(-13.,13.)
             if abs(x)<3.61:continue
@@ -93,6 +95,7 @@ class Spill(Mineral):
         self.seam((-.38,0,7.86),34.38,3.83,2.58,416,CALCITE,slope=(.021,.182),height=1.27)
         for j,(x,z,h) in enumerate([(-10.28,-5.2,4.61),(-8.96,-8.36,3.42),
              (6.61,-9.23,2.47),(7.71,-8.07,4.97),(10.42,-5.71,6.02)]):
+            rand=seed(2219+71*j)
             for k in range(self.detail(4,2)):
                 a=x+rand.uniform(-1.11,1.71);b=z+rand.uniform(-1.19,1.2)
                 self.flake((a,-1.07,b),(a+.23*np.sign(a)*h,h*rand.uniform(.48,1.09),b-.217*h),
@@ -104,35 +107,98 @@ class Spill(Mineral):
                   (x+rx,y+h*1.32,z+rz, .031*h)]
             tube('A tuft of sourgrass',path,'6c9652',MAT,MOSS,seg=5,k=2,guide=(.36,.32,1.),
                  shade=lambda p,t,a,n,f:palette('426942','b6cc69',t+.069*f))
+    @staticmethod
+    def shelf(a,u,h,k):
+        s,c=angles(a)
+        f=pondEdge(a)
+        w=soft(.953,1.012,u)*soft(1.205,1.08,u)
+        y=.712*h+(.42+.56*c)*(.784+.331*np.sin(5.*a+1.91)+.247*np.cos(9.*a))*soft(.993,1.07,u)
+        y=y+k*(.091*np.sin(18.*a)+.35*np.sin(4.*a+1.07)+.19*np.cos(7*a))
+        # The lip follows clastic beds, breaking through at their low points.
+        scallop=.052*np.sin(24*a+6*u)+.044*np.cos(39*a-3*u)+.027*np.cos(66*a+12*u)
+        y+=w*(scallop+.178*np.maximum(0.,np.cos(11*a-4*u))**3)
+        radius=u*f+w*(.013*np.sin(26*a+7*u)+.009*np.cos(43*a-14*u))
+        return point(10.37*s*radius-.58,y,8.26*c*radius-3.45)
+    def sinter(self):
+        # Overhangs form on the downhill side of the tarn. Each has a
+        # darker return sunk into the surrounding brim and a pale fluted lip.
+        rng=seed(86715)
+        for j in range(28):
+            start=rng.uniform(1.53,4.76)
+            extent=rng.uniform(.062,.219)
+            strength=rng.uniform(.52,1.1)
+            center=rng.uniform(1.005,1.12)
+            steps=self.detail(21,9)
+            s=np.linspace(-1.,1.,steps)[None,:]
+            a=start+extent*s
+            p,roof,colour=[r[:,None] for r in np.array([
+                [-.72,-.44,.13],[-.54,-.017,.47],[-.26,.045,.71],
+                [.26,.094,.77],[.83,.077,.98],[1.,.036,.83],
+                [.87,-.058,.56],[.62,-.095,.19],[.69,-.142,.46],
+                [.51,-.215,.24],[.16,-.56,.12]
+            ]).T]
+            if self.low:
+                ids=[0,2,4,6,10]
+                p,roof,colour=p[ids],roof[ids],colour[ids]
+            flute=.42*np.cos(58*a+j)+.38*np.cos(79*a-p*.648)+.2*np.sin(129*a-j)
+            envelope=(1.01-s*s)**.61*strength
+            r=center+envelope*(.045+.011*flute)*p+.006*np.sin(24*a+j)
+            mid=np.interp(center,[.997,1.042,1.086,1.126],[.341,.387,.316,.127])
+            gate=np.interp(center,[.997,1.042,1.086,1.126],[.89,.96,.79,.56])
+            base=np.interp(r,[.948,.976,.997,1.042,1.086,1.126,1.158],[-.056,.184,.341,.387,.316,.127,-.173])
+            anchor=self.shelf(a,center,mid,gate)
+            stone=self.shelf(a,r,base,gate)
+            stone[:,:,1]=mix(stone[:,:,1],anchor[:,:,1],.72)+envelope*(roof+.077+.042*flute)-.205*abs(s)**6
+            stone[:,:,1]-=soft(.02,-.09,roof)*np.maximum(.0,flute)*envelope*.18
+            shades=palette('395758','c7c985' if j%3 else 'a8c2ac',colour+.15*flute-.107*np.sin(6*a+j))
+            sheet('Overlapping flowstone',stone,shades,CRUST,RIND)
+        # Secondary deposition inside cracks on the bank. The bases straddle
+        # the same shelf surface, so neither the pebbles nor crystals hover.
+        nodules=[]
+        for j in range(13):
+            origin=rng.uniform(1.76,4.54)
+            n=rng.integers(3,10)
+            for k in range(n):
+                a=origin+rng.uniform(-.091,.091)
+                u=rng.uniform(.973,1.104)
+                h=np.interp(u,[.948,.976,.997,1.042,1.086,1.126],[-.056,.184,.341,.387,.316,.127])
+                gate=np.interp(u,[.948,.976,.997,1.042,1.086,1.126],[.71,.82,.89,.96,.79,.56])
+                x,y,z=self.shelf(a,u,h,gate)
+                scale=rng.uniform(.067,.31)/(1+.143*k)
+                if self.hi or k==0:
+                    nodules.append((x,y-.063,z,1.17*scale,.72*scale+.04,.89*scale))
+                if k<3 and j%3==1:
+                    high=scale*(2.621-.247*k)
+                    self.cone((x,y-.157,z),(x+.257*high,y+high,z-.398*high),
+                        .537*scale,j*117+k,('496663','b7cfba'),cut=.88)
+        if self.hi:self.rubble(nodules,8451,('3e5351','96a37c'))
     def dish(self):
         self.tarn('A lake under the vein',(-.58,0,-3.45),(10.37,8.26),19,'215e55','a5cc6b',POOL,0.,pondEdge)
         a=rings(self.detail(162,73))
-        s,c=angles(a);f=pondEdge(a)
-        xs=10.37*s;zs=8.26*c
         u=np.array([1.24,1.198,1.158,1.126,1.086,1.042,.997,.976,.948,.829,.621])[:,None]
         heights=np.array([-3.,-.684,-.173,.127,.316,.387,.341,.184,-.056,-.39,-1.62])[:,None]
         k=np.array([.16,.26,.41,.56,.79,.96,.89,.82,.71,.42,.019])[:,None]
-        crown=soft(.993,1.07,u)
-        Y=.712*heights+(.42+.56*c)*(.784+.331*np.sin(5.*a+1.91)+.247*np.cos(9.*a))*crown
-        Y+=k*(.091*np.sin(18.*a)+.35*np.sin(4.*a+1.07)+.19*np.cos(7*a))
-        p=point(xs*u*f-.58,Y,zs*u*f-3.45)
-        hue=palette('3f6d65','c4c77d',k+.084*np.sin(14.*a+.31))
+        p=self.shelf(a,u,heights,k)
+        hue=palette('384e52','b6c074',k+.093*np.sin(14.*a+.31)-.17*np.cos(29.*a-u*11.6))
         sheet('Warm brim',p,hue,CRUST,MOUTH,True,st=plane([a/(2*pi),u]))
+        self.sinter()
         rand=seed(9082311)
         for sgn in [-1,1]:
             spots=[]
-            for j in range(self.detail(38,19)):
+            for j in range(38):
                 a=rand.uniform(.71,2.447)*sgn
                 r=rand.uniform(1.061,1.179)
                 X=10.37*sin(a)*r-.58;Z=8.26*cos(a)*r-3.45
                 scale=rand.uniform(.311,1.54)
                 spots.append((X,.11+rand.uniform(-.41,.42),Z,scale,scale*rand.uniform(.8,1.87),scale*.775))
-            self.rubble(spots,324+int(sgn),SEDIMENT)
+            self.rubble(spots[:self.detail(38,19)],324+int(sgn),SEDIMENT)
         for j,(x,z) in enumerate([(-8.37,-7.13),(-10.,-4.),(8.42,-6.71),(8.187,-3.41),(6.26,2),(-4.02,4.39)]):
-            for k in range(self.detail(9,4)):
+            for k in range(9):
                 dx,dz=rand.uniform(-1.08,1.08,2)
                 h=rand.uniform(.8,3.7)
-                self.cone((x+dx,-.21,z+dz),(x+1.82*dx,h,z+dz*1.45),rand.uniform(.186,.53),j*6+k,CALCITE)
+                radius=rand.uniform(.186,.53)
+                if self.hi or k<4:
+                    self.cone((x+dx,-.21,z+dz),(x+1.82*dx,h,z+dz*1.45),radius,j*6+k,CALCITE)
     def water(self,origin,end,width,j,thin=0.):
         # Gravity plus a small inward drift. Longitudinal paint coordinate
         # is travel time, so water accelerates continuously after the brim.
@@ -143,31 +209,64 @@ class Spill(Mineral):
         start=range01(-t)
         t=np.maximum(0.,t)
         x0,y0,z0=origin;x1,y1,z1=end
+        if thin>.71:
+            # Carry the exact flight endpoint to the contact rosette.
+            self.impacts.append((x1,y1,z1,width))
         dx=t*(1.26-.26*t);dy=t*t
         z=mix(z0,z1,dx)+start*4.77;x=mix(x0,x1,dx)
         y=mix(y0,y1,dy)+.193*start
-        ripple=.043*np.sin(6.*u+9.*t+j)+.013*np.cos(13.*u-2.*t)
+        fall=soft(.0,.22,t)
+        edge=fall*(.061*np.sin(15.*t+2.15*u+.317*j)+.035*np.cos(31.*t-2.*u+j))
+        ripple=.023*np.sin(6.*u+9.*t+j)+.009*np.cos(13.*u-2.*t)+edge
         w=width*(.993-.311*soft(.0,.318,t)+.161*t+.157*soft(.786,1.,t))
         x=x+.296*np.sin(8*t+2.*j)*t*(1.-t)+w*(u*(1.+ripple)+.029*np.sin(5.*t+u+j))
         face=.301*u*u+.094*np.sin(11.*u+.226)+.053*np.cos(17.*u-4.*t)
+        face+=fall*(.074*np.cos(7.*u+11.*t+j)+.036*np.sin(21.*u+7.*t))
         z=z+w*face
         y=y+.125*np.sin(3.*u-.23*j)*soft(.31,.0,t)
         pigment=palette('6aa791','e4efd4',.453+.151*np.sin(21.*u+.2)+.14*np.cos(4.*u+5.*t)+.237*t)
         sheet('Riven veil',point(x,y,z),pigment,CHUTE,SOURCE,False,
                st=plane([u+.001,t-.184*start]),weight=thin)
+    def beads(self):
+        # Profiles start below the lake and break into narrow tongues of
+        # spray just outside the stream. Maximum crests follow the impact,
+        # never the camera. Keep the same large rosettes at a distance.
+        for i,(x,_,z,width) in enumerate(self.impacts):
+            a=rings(self.detail(23 if width>.15 else 13,9))
+            s,c=angles(a)
+            jet=(.5+.5*np.sin(4*a+i+.9*np.sin(3*a)))**4
+            r=.193+1.21*width
+            u,h,paint=[k[:,None] for k in np.array([
+                (2.16,-.21,.19),(1.63,.043,.48),(1.29,.083,.69),
+                (1.11,.21,.83),(.85,.105,.77),(.39,.14,.63),(.01,.136,.71)
+            ]).T]
+            swell=.063*np.cos(7*a-.6*i)+.161*np.sin(3*a+2*i)+.123*jet
+            ring=u*r*(1+swell)
+            y=h+.097*jet+(.181+.431*r)*jet*soft(.0,.21,h)
+            p=point(x+ring*s,y,z+ring*c*.887)
+            sheet('Crown of foam',p,palette('427a71','e5f9d9',paint+swell+.181*jet),
+                FOAM,FRESH,True,st=plane([a/(2*pi),u]),weight=.243*i)
     def overflow(self):
+        self.impacts=[]
         self.water((.07,35.217,4.067),(-1.047,-.73,-3.497),2.83,0)
         self.water((-2.62,35.16,3.581),(-3.56,-.64,-2.11),.414,3,.5)
         self.water((3.09,35.078,4.15),(2.31,-.925,-2.24),.61,4,.4)
         self.water((8.63,23.89,.884),(6.083,-.71,-3.677),.728,2,.7)
         self.water((-7.161,11.424,-1.178),(-5.791,-.81,-3.78),.383,1,.7)
+        # Spilling edges, split away from the main body. Silhouette strands
+        # remain in both meshes. The finer fluted sheets drape over its face.
+        for j,(x,z,w,d) in enumerate([(-2.87,-4.42,.19,-.22),(2.81,-4.68,.162,.15),
+                    (-2.46,-4.95,.25,-.51),(.37,-4.73,.37,.33),(-.56,-4.29,.13,.28),
+                    (1.64,-4.07,.25,.36),(3.34,-3.26,.086,.866),(-3.01,-3.98,.072,-.86)]):
+            self.water((x,35.207,4.061),(-1.047+.902*x+d,-.772,z),w,j+31,.72+.029*j)
         if self.hi:
             rng=seed(5361)
             for j in range(15):
                 f=rng.uniform(-1.,1.)
                 tx=-1.047+2.37*f
-                self.water((.07+2.86*f,35.225,4.081),(tx,-.762,-3.61+rng.uniform(-1.04,.627)),rng.uniform(.034,.157),j+13,.86)
-        for j,(x,z,rx,rz) in enumerate([(-1.02,-3.37,2.42,1.166),(-3.5,-2.11,.73,.681),
+                self.water((.07+2.86*f,35.225,4.081),(tx,-.762,-4.13+rng.uniform(-1.37,.591)),rng.uniform(.043,.179),j+13,.84+.01*j)
+        self.beads()
+        for j,(x,z,rx,rz) in enumerate([(-1.02,-3.57,2.82,1.629),(-3.5,-2.11,.73,.681),
                (2.27,-2.26,1.07,.924),(6.041,-3.61,.839,.581),(-5.778,-3.72,.719,.417)]):
             th=rings(self.detail(79,37))
             u=np.array([1.34,1.13,.94,.686,.51,.02])[:,None]

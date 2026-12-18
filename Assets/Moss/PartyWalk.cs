@@ -29,15 +29,23 @@ public sealed partial class GalleryWalk {
     public float ActorHeight=>HeightFor(Hero);
     public float EyeLevel=>EyesFor(Hero);
     public static string PartyPath(int k)=>"Party/"+names[k]+"/"+names[k];
-    public bool SelectHero(int k){
-        if(!FindSubject()||k<0||k>=Members)return false;
-        if(k==Hero)return true;
+    bool EnsureGuest(int k){
         if(k!=0&&!guests[k]){
             var prefab=Resources.Load<GameObject>(PartyPath(k));
             if(!prefab||!prefab.GetComponent<PartyActor>())return false;
             guests[k]=Instantiate(prefab).GetComponent<PartyActor>();
             guests[k].name=names[k];
             guests[k].transform.localScale=Vector3.one*WorldScale(k);
+        }
+        return true;
+    }
+    public bool SelectHero(int k){
+        if(!FindSubject()||k<0||k>=Members)return false;
+        if(k==Hero)return true;
+        if(!EnsureGuest(k))return false;
+        if(Team!=null){
+            PassControl(k);
+            return true;
         }
         ActivateHero(k);
         if(guest){
@@ -58,13 +66,16 @@ public sealed partial class GalleryWalk {
         var target=CurrentActor;
         focus.subject=target;
         target.SetPositionAndRotation(actor.transform.position,actor.transform.rotation);
-        if(outing!=null){outing.orbit.Height=ActorHeight;outing.motor.Scale=TravelScale(Hero);}
+        if(outing!=null&&outing.party==null){outing.orbit.Height=ActorHeight;outing.motor.Scale=TravelScale(Hero);}
+        ReflectHero(target);
+        RememberGuest();
+    }
+    void ReflectHero(Transform target){
         var water=GetComponent<Sunwell>();
         if(!studio&&water&&water.reflected!=null&&water.reflected.Length>=2){
             var detail=target.GetComponent<TravelerDetail>();
             if(detail)water.reflected[1]=detail.body;
         }
-        RememberGuest();
     }
     void RememberGuest(){
         lastGuestClock=focus.time;

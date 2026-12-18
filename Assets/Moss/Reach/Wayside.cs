@@ -13,7 +13,10 @@ public sealed class Wayside : IDisposable {
     readonly Material pigment;
     readonly Mesh[] models=new Mesh[5];
     readonly Plane[] planes=new Plane[6];
-    readonly Matrix4x4[] draws=new Matrix4x4[112];
+    const int BatchSize=112;
+    readonly Matrix4x4[] draws=new Matrix4x4[BatchSize];
+    readonly float[] weights=new float[BatchSize];
+    readonly MaterialPropertyBlock coverage=new MaterialPropertyBlock();
     struct Item {
         public Matrix4x4 at;
         public Bounds box;
@@ -45,7 +48,8 @@ public sealed class Wayside : IDisposable {
     }
     void Bloom(int kind,float s,float u,float scale,float phase){
         var a=Cross(s);
-        if(u>a.h-.31f||u<.31f-a.l||Abs(u)<1.18f)return;
+        if(u>a.h-.31f||u<.31f-a.l||Abs(s-Ford)<13)return;
+        if(Abs(u)<.55f)scale=Min(.36f,scale);
         var p=Surface(s,u);
         p.y-=(kind==3?.199f:.041f)*scale;
         Add(kind,Matrix4x4.TRS(p,Quaternion.Euler(0,phase*360,0),Vector3.one*scale));
@@ -84,25 +88,32 @@ public sealed class Wayside : IDisposable {
                     Bloom(4,at-.27f,u+.21f*Sign(u),.62f,Random01(n,53));
             }
             foreach(var plant in bank.plants)UnderArch(n,plant);
-            // Accumulation follows the edge of the exposed stratum. Wider
-            // horizontal clumps stand at the outer foot, not across the road.
-            for(int j=0;j<17;j++){
-                int seed=n*70+j;
-                float t=n*Step+(j+Random01(seed,2))*Step/17f;
-                var a=Cross(t);
-                int zone=Zone(t);
-                bool rime=zone==6||t>15500;
-                bool moist=zone==2||zone==3||zone==8;
-                if(rime){
-                    float k=Random01(seed,31);
-                    if(t<17200&&k>.65f)continue;
-                    float u=k<.29f?-a.l+.17f+Random01(seed,36):a.h-Random01(seed,23)*2.26f;
-                    if(Abs(u)<2.38f)continue;
-                    Bloom(3,t,u,.32f+1.13f*Random01(seed,92),Random01(seed,87));
-                }
-                if(moist&&Abs(t-Ford)>21&&Abs(t-Hut)>25&&Abs(t-Bath)>10&&Random01(seed,87)<.255f){
-                    float u=(Random01(seed,286)<.5f?-1:1)*(2.1f+Random01(seed,23)*2);
-                    Bloom(4,t,u,.56f+.69f*Random01(seed,3),Random01(seed,49));
+            // Wind deposits rime in broken tongues that cross a shelf.
+            // In warm, sheltered pockets the same relief catches amber fruit.
+            int amount=1+(int)(Random01(n,489)*4);
+            for(int j=0;j<amount;j++){
+                int seed=n*151+j*23;
+                float at=n*Step+Random01(seed,2)*Step;
+                var a=Cross(at);
+                int zone=Zone(at);
+                bool ice=zone==6||at>15500;
+                if(!ice&&(zone!=2&&zone!=3&&zone!=8||Abs(at-Hut)<34||Abs(at-Bath)<17||Abs(at-Ford)<20))continue;
+                float side=Random01(seed,31)<.41f?-1:1;
+                float shore=side<0?a.l:a.h;
+                float reach=Min(ice?8.7f:6.4f,shore);
+                float edge=Random01(seed,32)<.35f?shore-.61f:Random01(seed,33)*reach;
+                float orientation=Random01(seed,87);
+                float sweep=2.9f*(Random01(seed,93)-.42f);
+                int count=2+(int)(Random01(seed,51)*(ice?8.9f:3.91f));
+                for(int k=0;k<count;k++){
+                    int salt=seed+k*313;
+                    float q=Random01(salt,45);
+                    float t=at+(q-.33f)*5.74f+Random01(salt,78)-.61f;
+                    if(t>=Length-1)continue;
+                    float u=side*(edge+q*sweep+Random01(salt,36)*1.31f-.77f);
+                    float size=(.41f+Random01(salt,92)*.85f)*(1.21f-.68f*q);
+                    if(Abs(u)<1.46f)size*=.49f;
+                    Bloom(ice?3:4,t,u,size,orientation+Random01(salt,86)*.28f);
                 }
             }
         }
@@ -114,10 +125,14 @@ public sealed class Wayside : IDisposable {
         for(int j=0;j<models.Length;j++){
             float limit=radius[j]*radius[j];
             int count=0;Bounds box=default;
+            bool mixed=false;
             for(int i=0;i<used&&count<draws.Length;i++){
                 ref var mark=ref bed[i];
-                if(mark.species!=j||mark.box.SqrDistance(look)>limit||
-                        !GeometryUtility.TestPlanesAABB(planes,mark.box))continue;
+                if(mark.species!=j)continue;
+                float distance=mark.box.SqrDistance(look);
+                if(distance>=limit||!GeometryUtility.TestPlanesAABB(planes,mark.box))continue;
+                weights[count]=DetailBlend.Fringe(distance,radius[j]);
+                mixed|=weights[count]!=0;
                 if(count==0)box=mark.box;else box.Encapsulate(mark.box);
                 draws[count++]=mark.at;
             }
@@ -127,8 +142,21 @@ public sealed class Wayside : IDisposable {
                 lightProbeUsage=LightProbeUsage.Off,reflectionProbeUsage=ReflectionProbeUsage.Off,
                 motionVectorMode=MotionVectorGenerationMode.Camera
             };
-            if(count>1&&SystemInfo.supportsInstancing)Graphics.RenderMeshInstanced(in parameters,models[j],0,draws,count);
-            else for(int i=0;i<count;i++)Graphics.RenderMesh(in parameters,models[j],0,draws[i]);
+            if(count>1&&SystemInfo.supportsInstancing){
+                if(mixed){
+                    coverage.Clear();
+                    coverage.SetFloatArray(DetailBlend.Property,weights);
+                    parameters.matProps=coverage;
+                }
+                Graphics.RenderMeshInstanced(in parameters,models[j],0,draws,count);
+            }else for(int i=0;i<count;i++){
+                if(weights[i]!=0){
+                    coverage.Clear();
+                    coverage.SetFloat(DetailBlend.Property,weights[i]);
+                    parameters.matProps=coverage;
+                }else parameters.matProps=null;
+                Graphics.RenderMesh(in parameters,models[j],0,draws[i]);
+            }
         }
     }
     public void Dispose()=>RenderPipelineManager.beginCameraRendering-=Draw;

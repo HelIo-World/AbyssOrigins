@@ -2,6 +2,7 @@ using UnityEngine;
 [ExecuteAlways]
 [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
 public sealed partial class Sunwell : MonoBehaviour {
+    [System.NonSerialized] public Vector3 origin;
     public Texture2D gouache,low;
     public bool dapple=true;
     [Range(0,1.6f)]public float softness=.64f;
@@ -40,7 +41,7 @@ public sealed partial class Sunwell : MonoBehaviour {
         var map=visibilityTest?coverage:null;
         var matrix=camera.projectionMatrix*camera.worldToCameraMatrix;
         if(camera!=last||!matrix.Equals(viewProjection)||lastMap!=map){
-            cached=map?Cove.Estimate(camera,map):1f;
+            cached=map?Cove.Estimate(camera,map,origin):1f;
             last=camera;viewProjection=matrix;lastMap=map;
         }
         // Cove already feathers the projected area. Evaluating a second

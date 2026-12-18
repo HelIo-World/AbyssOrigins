@@ -9,6 +9,20 @@ Shader "Moss/Reach/Bank" {
    HLSLINCLUDE
    #include "Assets/Moss/Studio.hlsl"
    #include "Assets/Moss/ReachLight.hlsl"
+   #include "../DetailCoverage.hlsl"
+   float _ReliefPair;
+   half4 bankShadow(float4 pos:SV_POSITION,out uint mask:SV_Coverage):SV_Target{
+       mask=detailCoverage(_ReliefPair,pos.xy);
+       return 0;
+   }
+   half4 bankNormal(Screen i,out uint mask:SV_Coverage):SV_Target{
+       mask=detailCoverage(_ReliefPair,i.pos.xy);
+       return flatNormal(i);
+   }
+   half bankDepth(Screen i,out uint mask:SV_Coverage):SV_Target{
+       mask=detailCoverage(_ReliefPair,i.pos.xy);
+       return i.pos.z;
+   }
    TEXTURE2D(_Bristles);  SAMPLER(sampler_Bristles);
    TEXTURE2D(_SilkField); SAMPLER(sampler_SilkField);
    TEXTURE2D(_Partings); SAMPLER(sampler_Partings);
@@ -58,7 +72,8 @@ Shader "Moss/Reach/Bank" {
    float4 rockGrain(float3 p,float3 w){
        return shale(p.zy)*w.x+shale(p.xz)*w.y+shale(p.xy)*w.z;
    }
-   half4 paintBed(Land i):SV_Target{
+   half4 paintBed(Land i,out uint mask:SV_Coverage):SV_Target{
+       mask=detailCoverage(_ReliefPair,i.pos.xy);
        float3 p=i.coord;
        waterLimit(p);
        float3 v=gladeView(p);
@@ -93,9 +108,10 @@ Shader "Moss/Reach/Bank" {
        float rim=smoothstep(.606,.791,.41*wash.a+.31*clouds.a+.28*drip.a);
        // Shift the trail round islands of growth. There is no sharp line
        // painted along the centre and no bare lane across the flower meadow.
-       float churn=abs(u-.58*sin(s*.41)+.78*(clouds.r-.49)+.41*(wash.y-.5));
-       float trail=(1.-smoothstep(.18,1.64,churn+.54*strokes.y-.29))*
-                    (1.-.94*meadow)*smoothstep(.338,.716,.59*warm+.41*wash.b);
+       float churn=abs(u+2.18*(clouds.r-.49)+1.83*(wash.y-.5)+.89*(strokes.a-.43));
+       float soilBreak=smoothstep(.41,.64,.45*warm+.34*wash.b+.21*clouds.g);
+       float trail=(1.-smoothstep(.07,1.27,churn+.67*strokes.y-.29))*
+                    (1.-.94*meadow)*soilBreak*.61;
        float top=saturate(1.32*n.y-.19);
        float pockets=smoothstep(.418,.679,lichen+.13*top-.091*rim+.07*lightMoss);
        float mat=saturate(.58*top+.63*pockets-.88*stone+.42*meadow-.502*trail);
@@ -168,6 +184,17 @@ Shader "Moss/Reach/Bank" {
        float3 hot=lerp(float3(1.268,1.172,.972),float3(1.074,1.159,1.232),frost);
        float3 lamp=lerp(cool,hot,cast);
        lamp*=lerp(1.,float3(.538,.754,.83),cave);
+       // Chipped banks use a per-piece mineral grade above the bank range.
+       // Pale quartz rims catch the light above blue, shaded fracture faces.
+       if(i.cut.z>1.1){
+           float grade=saturate((i.cut.z-1.21)*1.35);
+           float litEdge=smoothstep(.79,.99,i.cut.w);
+           float3 smallRock=lerp(float3(.037,.052,.059),float3(.234,.241,.205),grade);
+           smallRock=lerp(smallRock,lerp(float3(.034,.077,.097),float3(.257,.412,.477),grade),frost);
+           smallRock*=.81+.2*wash.g+.18*strokes.r;
+           pigment=lerp(pigment,smallRock,.81-.13*meadow);
+           pigment+=lerp(float3(.042,.037,.025),float3(.097,.137,.145),frost)*litEdge*top;
+       }
        float3 c=pigment*lamp;
        float facing=saturate(dot(N,v)),rimLight=pow(1.-facing,3.1);
        float mirror=pow(saturate(dot(N,SafeNormalize(v+sun.direction))),44.);
@@ -212,12 +239,22 @@ Shader "Moss/Reach/Bank" {
           float flecks=smoothstep(.626,.841,.57*fracture.b+.49*wash.r);
           float windrow=smoothstep(.316,.874,.62*strokes.g+.45*drip.r);
           float frostLine=top*saturate(n.y)*smoothstep(16600.,18060.,s);
-          c=lerp(c,lerp(c*float3(.57,.54,.68),float3(.556,.692,.732),.31+.59*windrow),frostLine);
-          c*=1.-.25*flecks*frostLine;
+          // Wind scours through the snow blanket in broken runs. Read the
+          // same stone through wet blue-grey ice on the sunny side of a ridge.
+          float wind=sin(.412*(s-16700.)+.793*u+3.77*clouds.y+2.11*wash.a);
+          float snowdrift=.36*warm+.24*wash.a+.23*windrow+.17*clouds.b+.119*wind+
+              .115*(strokes.b-.5)+.114*(leaves.r-.47)*nearRange+.49*(n.y-.95)-.36*n.x+.18*n.z;
+          float pack=smoothstep(.323,.531,snowdrift);
+          float hem=smoothstep(.359,.435,snowdrift)*(1.-smoothstep(.436,.481,snowdrift));
+          float3 exposed=lerp(float3(.041,.076,.135),float3(.245,.368,.423),lit);
+          float3 bed=lerp(c*float3(.47,.62,.83),exposed,.52)+.057*sheen;
+          float3 powder=lerp(c*float3(.59,.57,.69),float3(.562,.702,.751),.39+.52*windrow);
+          float3 snowHue=lerp(bed,powder,pack)+float3(.07,.107,.114)*hem;
+          c=lerp(c,snowHue*(1.-.25*flecks),frostLine);
           // Dark seams below a thin shelf of wind-scoured snow. Pigment
           // breaks across the inner sill; a single pale lip catches light.
           float scar=frostLine*smoothstep(17200.,18270.,s);
-          float2 iceUV=float2(s-18350.,u)+.058*strokes.rg+.32*wash.bg+1.24*clouds.rg;
+          float2 iceUV=float2(s-18350.,u)+.066*strokes.rg+.582*wash.bg+2.03*clouds.rg;
           float join=iceUV.x*.184+iceUV.y*.123+.08*sin(iceUV.y*.96)+.092*wash.y;
           float spur=iceUV.x*.11-iceUV.y*.312+.11*sin(iceUV.x*.75)+.038*strokes.y;
           float fissure=min(abs(frac(join)-.5),abs(frac(spur)-.5)+.093*strokes.g);
@@ -225,9 +262,35 @@ Shader "Moss/Reach/Bank" {
           float exposure=smoothstep(.31,.77,strokes.x*.14+wash.z*.43+clouds.r*.54);
           float hair=1.-smoothstep(.002,.021+aa,fissure);
           float glaze=1.-smoothstep(.014,.052+aa,fissure);
-          float strength=exposure*scar*(1.-smoothstep(.047,.123,aa));
+          float strength=exposure*scar*(1.-smoothstep(.047,.123,aa))*(1.12-.7*pack);
           c=lerp(c,c*float3(.28,.47,.65),strength*(.48*hair+.21*glaze));
           c+=strength*float3(.157,.194,.204)*saturate(glaze-hair);
+       }
+       if(i.cut.z>2.96){
+          // Cold translucent edges between a wind-packed cap and old,
+          // blue ice below. Keep laminae attached to the fracture faces.
+          float grade=i.cut.z-3.;
+          float skin=smoothstep(.51,.874,grade+.286*(wash.g-.5)+.118*(strokes.a-.5));
+          float facet=saturate(.53+.47*dot(face,sun.direction));
+          float fresnel=pow(1.-saturate(abs(dot(face,v))),3.);
+          float lane=grade*2.26+.24*wash.b+.093*strokes.y;
+          float delta=abs(frac(lane)-.5);
+          float band=1.-smoothstep(.018,.116+min(.12,fwidth(lane)),delta);
+          float lip=1.-smoothstep(.035,.136,abs(grade-.514));
+          float3 core=lerp(float3(.027,.076,.146),float3(.196,.418,.541),facet);
+          core*=.626+.342*strokes.g+.36*wash.g;
+          core+=float3(.142,.233,.272)*(lip+.56*fresnel+.364*band);
+          float3 cap=lerp(float3(.243,.408,.527),float3(.571,.729,.798),facet);
+          float glaze=.49*strokes.x+.28*wash.r+.23*leaves.b;
+          float clear=smoothstep(.51,.763,glaze);
+          float frostDust=smoothstep(.48,.721,.65*wash.g+.35*leaves.r);
+          float scratch=sin(dot(p.xz,float2(2.13,-3.24))+.3*p.y+.911*strokes.g+1.8*wash.g);
+          float slit=(1.-smoothstep(.019,.19+fwidth(scratch),abs(scratch)))*nearRange;
+          cap*=.743+.391*glaze+.12*frostDust;
+          float3 plate=lerp(core,lerp(c,cap,.59),skin);
+          plate*=1.-.32*slit*clear;
+          plate+=float3(.138,.196,.207)*smoothstep(.68,.91,strokes.g)*clear;
+          c=plate*(.719+.23*shadow);
        }
        c*=saturate(i.cut.w)*shadeFoot(p);
        return half4(reachAir(max(0.,c),p),1.);
@@ -251,7 +314,7 @@ Shader "Moss/Reach/Bank" {
      HLSLPROGRAM
      #pragma target 4.5
      #pragma vertex skin
-     #pragma fragment onlyDepth
+     #pragma fragment bankDepth
      ENDHLSL
    }
    Pass {
@@ -260,7 +323,7 @@ Shader "Moss/Reach/Bank" {
      HLSLPROGRAM
      #pragma target 4.5
      #pragma vertex skin
-     #pragma fragment flatNormal
+     #pragma fragment bankNormal
      ENDHLSL
    }
    Pass {
@@ -270,7 +333,7 @@ Shader "Moss/Reach/Bank" {
      HLSLPROGRAM
      #pragma target 4.5
      #pragma vertex forShadow
-     #pragma fragment nullColor
+     #pragma fragment bankShadow
      ENDHLSL
    }
  }

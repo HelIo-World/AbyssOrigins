@@ -13,6 +13,7 @@ try {
     $code=(Get-ChildItem -LiteralPath 'Assets/Moss/LayerSky' -Recurse -Filter '*.cs').FullName
     $code+='Assets/Moss/Reach/Descent.cs'
     $code+='Assets/Moss/Reach/LowerAbyss.cs'
+    $code+='Assets/Moss/Reach/DetailBlend.cs'
     $flags=@('/nologo','/langversion:preview','/optimize+','/warnaserror+',
         "/reference:$dll/UnityEngine.CoreModule.dll","/reference:$dll/UnityEngine.ManagedKernelModule.dll",
         "/reference:$dll/UnityEditor.CoreModule.dll","/reference:$dll/UnityEngine.JSONSerializeModule.dll",

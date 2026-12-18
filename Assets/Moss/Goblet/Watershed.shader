@@ -5,6 +5,7 @@ Shader "Moss/Watershed" {
    HLSLINCLUDE
    #include "Assets/Moss/Studio.hlsl"
    #include "Assets/Moss/ReachLight.hlsl"
+   #include "../DetailInstance.hlsl"
    TEXTURE2D(_Bristles); SAMPLER(sampler_Bristles);
    struct Cut {
        float3 p:POSITION;
@@ -47,13 +48,18 @@ Shader "Moss/Watershed" {
        o.local=a.p;
        o.tex=a.brush;
        o.ao=a.contact;
-       o.swatch=half4(SRGBToLinear(a.swatch.rgb),1.);
+       o.swatch=half4(SRGBToLinear(a.swatch.rgb),meshCoverage());
        return o;
    }
-   float4 castCut(Cut a):SV_POSITION{
+   // Even the high mesh can cast a simpler, independent silhouette.
+   UNITY_INSTANCING_BUFFER_START(SunPacket)
+       UNITY_DEFINE_INSTANCED_PROP(float, _SunPair)
+   UNITY_INSTANCING_BUFFER_END(SunPacket)
+   DetailCaster castCut(Cut a){
        UNITY_SETUP_INSTANCE_ID(a);
        float3 n=TransformObjectToWorldNormal(a.n);
-       return ApplyShadowClamping(TransformWorldToHClip(ApplyShadowBias(displace(a),n,_LightDirection)));
+       float4 pos=ApplyShadowClamping(TransformWorldToHClip(ApplyShadowBias(displace(a),n,_LightDirection)));
+       return castDetail(pos,UNITY_ACCESS_INSTANCED_PROP(SunPacket,_SunPair));
    }
    ENDHLSL
    Pass{
@@ -77,7 +83,7 @@ Shader "Moss/Watershed" {
      HLSLPROGRAM
      #pragma target 4.5
      #pragma vertex projectCut
-     #pragma fragment onlyDepth
+     #pragma fragment detailDepth
      #pragma multi_compile_instancing
      ENDHLSL
    }
@@ -88,7 +94,7 @@ Shader "Moss/Watershed" {
      HLSLPROGRAM
      #pragma target 4.5
      #pragma vertex projectCut
-     #pragma fragment flatNormal
+     #pragma fragment detailNormal
      #pragma multi_compile_instancing
      ENDHLSL
    }
@@ -99,7 +105,7 @@ Shader "Moss/Watershed" {
      HLSLPROGRAM
      #pragma target 4.5
      #pragma vertex castCut
-     #pragma fragment nullColor
+     #pragma fragment detailShadow
      #pragma multi_compile_instancing
      ENDHLSL
    }

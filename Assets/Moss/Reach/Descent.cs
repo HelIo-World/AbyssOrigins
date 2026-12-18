@@ -36,7 +36,7 @@ public static class Descent {
         new(Cave,8430,39,"死晶洞","Dead Crystal Cave",-12),
         new(Blue,8740,19,"螺旋冰柱","Spiral Ice Pillars",-62),
         new(7280,8900,22,"花海崖门","Arc of Petals",-94),
-        new(Field,9000,65,"不屈花园","Garden of Fortitude",-49),
+        new(Field,9000,65,"不屈花园","Garden of Fortitude",-77),
         new(Glass,9430,25,"光井岩桥","The Lightwell",-44),
         new(10048,9670,17,"垂根径","The Hanging Grove",-8),
         new(Bones,9950,43,"歪石柱之森","Crooked Stone Forest",-16),
@@ -104,7 +104,27 @@ public static class Descent {
         return l<Shelves.Length&&Abs(Shelves[l])<=s+58?l:-1;
     }
     public struct Strip {
-        public float y,r,l,h,bank,cave,trail,pocket,stepDown;
+        public float y,r,l,h,bank,cave,trail,pocket,stepDown,fan;
+        // Move the line of least resistance around the spurs without moving
+        // both cliff edges with it. Keep the transition slopes continuous.
+        static float Writhe(float s,float left,float right,float ceiling){
+            float open=Fade(28,63,s)*Fade(Length-34,Length-78,s);
+            if(open<=0)return 0;
+            var landing=Book[Closest(s)];
+            float preserve=landing.s switch {
+                Hut=>50,Bath=>19,Ford=>20,Field=>57,Acid or Jets=>16,
+                376 or Eggs or Spikes or Plates=>14,_=>5
+            };
+            open*=Fade(preserve,preserve+21,Abs(s-landing.s));
+            int ledge=ShelfAt(s);
+            if(ledge>=0)open*=Fade(4,19,Abs(s-Abs(Shelves[ledge])));
+            if(open<=0)return 0;
+            float q=Noise(s*.0169f,53.61f);
+            float r=Noise(s*.0411f,20.73f);
+            float k=3.82f*q+2.74f*r+1.27f*Sin(.145f*s+.8f*q)+.34f*Sin(.242f*s+r);
+            float limit=Min(5.25f,Max(0,(k>0?right:left)-2.34f));
+            return open*Lerp(1,.39f,ceiling)*k*limit/Sqrt(8f+k*k+limit*limit*.46f);
+        }
         public Strip(float s) {
             y=9000-Depth(s);
             cave=Near(s,Cave,88,173);
@@ -133,7 +153,7 @@ public static class Descent {
             l=Lerp(l,6.8f+islands,view);
             h+=18*bath+40*shelter+20*lever+31*Near(s,Acid,26,68)+19*Near(s,Jets,21,56);
             h=Max(h,51*shelter+6);l+=9*shelter+5*bath+9*lever;
-            l+=42*well+13*cave+18*broad+11*Near(s,Blue,33,156);
+            l+=42*well+20*Near(s,Field,46,103)+13*cave+18*broad+11*Near(s,Blue,33,156);
             h+=40*well+8*cave+15*broad+9*Near(s,Blue,37,160);
             float shoal=Near(s,Ford,11,21);
             l=Lerp(l,1.52f,shoal);h=Lerp(h,1.52f,shoal);
@@ -158,7 +178,9 @@ public static class Descent {
                 stepDown=Clamp(Depth(s)-Depth(k),-1.8f,1.8f);
             }
             bank=Clamp01(.94f-.87f*neck+.2f*Noise(s*.043f,1.7f)-.83f*shoal);
-            trail=1.2f+1.1f*Noise(s*.034f,1.8f);
+            trail=Writhe(s,l,h,cave);
+            r+=trail;l+=trail;h-=trail;
+            fan=Fade(-.56f,.83f,Noise(s*.036f,38.44f)+.31f*Noise(s*.105f,2.31f));
         }
     }
     static readonly Strip[] cache=MakeTable();
@@ -172,7 +194,7 @@ public static class Descent {
         Strip a=cache[i],b=cache[i+1];t-=i;
         a.r+=(b.r-a.r)*t;a.y+=(b.y-a.y)*t;a.l+=(b.l-a.l)*t;
         a.h+=(b.h-a.h)*t;a.bank+=(b.bank-a.bank)*t;a.cave+=(b.cave-a.cave)*t;a.trail+=(b.trail-a.trail)*t;
-        a.pocket+=(b.pocket-a.pocket)*t;
+        a.pocket+=(b.pocket-a.pocket)*t;a.fan+=(b.fan-a.fan)*t;
         a.stepDown+=(b.stepDown-a.stepDown)*t;
         return a;
     }
@@ -180,12 +202,35 @@ public static class Descent {
     public static Vector3 Square(float s,float u,float dy=0)=>Radial(s,u,Cross(s).y+dy);
     public static float Rise(float s,float u,Strip a) {
         float d=Abs(u);
-        float inland=Fade(1,8,d);
+        float inland=Fade(.45f,7.6f,d);
         float roll=Noise(s*.15f,.15f*u)*.13f+Noise(s*.43f,u*.43f)*.031f;
         float low=Noise(.054f*s+4,.053f*u)*1.18f+Noise(.018f*s,.032f*u)*1.74f;
         float y=.72f*roll+inland*(low*.64f+roll*.65f+.011f*u);
         y+=Fade(.64f,1.08f,u/a.h)*a.bank*(1.15f+Noise(s*.119f,u*.2f))*.57f;
         y-=Fade(.65f,1.08f,-u/a.l)*(.5f+.3f*island(s,u));
+        // Low shelves break across the trail. Their exposed ends mark the
+        // inside of a bend. Erosion softens the toes, leaving a shallow saddle.
+        if(Abs(a.trail)>.001f){
+            float bank=-u*Sign(a.trail),face=Abs(a.trail);
+            float toe=Fade(.16f,3.4f,bank)*(1-Fade(4.6f,11.3f,bank));
+            y+=toe*Fade(0,2.15f,face)*(.23f+.91f*a.fan+.33f*low);
+            y+=.21f*Fade(0,.92f,face)*Fade(.08f,2.9f,d)*Noise(.22f*s+.094f*u,.28f*u+1.6f);
+            y+=.067f*Fade(0,1.2f,face)*Noise(.32f*s+.128f*u,.07f*u+5.89f);
+        }
+        if(s>16150){
+            // Wind deposits snow in the lee of a spur. A long bank breaks
+            // into short flutes, strongest off the walking line and clear of
+            // the sea lip so the ledge blends with the ice below.
+            float v=u+a.trail;
+            float crosswind=.081f*s+.135f*v+.37f*Noise(.043f*s,.15f*v);
+            float wind=Noise(crosswind,v*.062f+.043f*s);
+            float ridge=Fade(-.28f,.76f,wind)*(.54f+.61f*a.fan);
+            float lip=Fade(1.1f,3.7f,Min(a.l+u,a.h-u));
+            float drift=Fade(16150,17610,s)*Fade(Length,Length-11,s)*lip;
+            float flutes=Noise(crosswind*2.73f+.37f*wind,.167f*s);
+            y+=drift*Fade(.24f,4.76f,d)*(ridge+.223f*flutes-.113f);
+            y+=drift*Fade(.31f,1.92f,d)*(.077f*wind+.083f*flutes);
+        }
         y*=1-.78f*a.cave;
         if(a.pocket!=0)y=Lerp(y,a.stepDown+.3f*roll+.114f*low,Abs(a.pocket)*Fade(1.7f,10,u*Sign(a.pocket)));
         y+=Near(s,Field,73,215)*Fade(1,29,d)*(1.87f*Sin(.081f*s+u*.044f)+1.65f*Noise(.032f*s,.035f*u));
@@ -219,6 +264,10 @@ public static class Descent {
         y*=1-Near(s,Acid,14,33)*Fade(4,12,u);
         y-=Near(s,Acid,14,33)*Fade(5,15,u)*3.8f;
         y*=1-Near(s,Jets,11,26)*Fade(2,9,u);
+        if(Abs(s-Field)<72){
+            var p=Out(s)*(a.r+u);
+            return BrookField.Join(p.x,p.z,a.y+y);
+        }
         return a.y+y;
     }
     static float island(float s,float u)=>Noise(s*.17f,u*.46f);
@@ -251,5 +300,75 @@ public static class Descent {
             >=2 and <=6=>-2.1f,_=>0
         };
         return Surface(s,u);
+    }
+}
+
+// The flower bowl and the headwater share one coordinate frame. The table
+// is prepared from the exact Vale & Brook triangles by Art/Reach/CreekBank.py.
+// Keep this immutable CPU copy available to the terrace and foliage workers.
+public static class BrookField {
+    public const float X=-133;
+    const int Side=1025;
+    static short[] data;
+    public static bool Ready=>data!=null;
+    public static void Load(){
+        if(data!=null)return;
+#if !UNITY_5_3_OR_NEWER || TERRACE_OFFLINE
+        var raw=System.IO.File.ReadAllBytes("Assets/Resources/Reach/BrookFloor.bytes");
+        var samples=new short[raw.Length/2];
+        System.Buffer.BlockCopy(raw,0,samples,0,raw.Length);
+#else
+        var source=Resources.Load<TextAsset>("Reach/BrookFloor");
+        if(!source)throw new System.IO.InvalidDataException("Run Art/Reach/CreekBank.py");
+        var samples=source.GetData<short>().ToArray();
+        Resources.UnloadAsset(source);
+#endif
+        if(samples.Length!=Side*Side*4)throw new System.IO.InvalidDataException("Bad BrookFloor size");
+        data=samples;
+    }
+    public static float Edge(float x,float z)=>Min(24-Abs(x-X),Min(z+17,30-z));
+    static int Nearest(float x,float z)=>
+        (Clamp(RoundToInt((x-X+32)*16),0,Side-1)+Side*Clamp(RoundToInt((z+24)*16),0,Side-1))*4;
+    static float Read(float x,float z,int lane){
+        float fx=Clamp((x-X+32)*16,0,Side-1),fz=Clamp((z+24)*16,0,Side-1);
+        int i=Min(Side-2,(int)fx),j=Min(Side-2,(int)fz);
+        int k=(j*Side+i)*4+lane,b=k+4*Side;
+        return .001f*Lerp(Lerp(data[k],data[k+4],fx-i),Lerp(data[b],data[b+4],fx-i),fz-j);
+    }
+    public static float Join(float x,float z,float y){
+        float d=Edge(x,z);
+        if(d<=-14||data==null)return y;
+        float a=Read(x,z,0);
+        // Wind the swale out into open flowers. The western shoulder is
+        // deliberately shallow so the entrance is visible from the terrace.
+        float saddle=Descent.Near(z,-4.8f,2.6f,9.5f)*Descent.Fade(-20,-24,x-X);
+        float turf=.059f+.68f*Descent.Fade(-38,-26,x-X)+.046f*Sin(.61f*x+.48f*z);
+        y=Lerp(y,turf,saddle*Descent.Fade(-14,-6,d));
+        return Lerp(y,a,Descent.Fade(-7,-.75f,d));
+    }
+    public static void SeatGrass(ref Vector4 p,ref Vector4 n){
+        if(p.x>=-12.16f||p.z<-13.4f||p.z>4.5f)return;
+        float x=p.x+X,z=p.z,h=Read(x,z,0);
+        if(Abs(p.y-h)<.057f)return;
+        p.y=h-.008f;
+        var up=new Vector3(Read(x-.09f,z,0)-Read(x+.09f,z,0),.18f,
+            Read(x,z-.09f,0)-Read(x,z+.09f,0)).normalized;
+        n.x=up.x;n.y=up.y;n.z=up.z;
+    }
+    public static float Room(float x,float z,float gap)=>
+        Edge(x,z)>-4&&data!=null?Min(gap,Read(x,z,1)):gap;
+    public static bool Blocks(Vector3 p,float height,float radius){
+        if(height>4+radius||Edge(p.x,p.z)<-4||data==null)return false;
+        int first=Clamp(FloorToInt((height-radius)*4),0,15);
+        int last=Clamp(FloorToInt((height+radius)*4),first,15);
+        int bits=(2<<last)-(1<<first);
+        int k=Nearest(p.x,p.z)+2;
+        if((data[k]&bits)!=0)return true;
+        int d=Max(1,CeilToInt(radius*16))*4;
+        return (((ushort)data[k-d]|(ushort)data[k+d]|(ushort)data[k-Side*d]|(ushort)data[k+Side*d])&bits)!=0;
+    }
+    public static Vector3 Return(Vector3 p){
+        int q=data[Nearest(p.x,p.z)+3];
+        return p+new Vector3(unchecked((sbyte)q),0,unchecked((sbyte)(q>>8)))*(1f/16);
     }
 }

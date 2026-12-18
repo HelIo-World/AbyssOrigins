@@ -25,6 +25,7 @@
             up=normalize(float3(cos(time*2.59+spin),sin(time*1.82+phase)+.6,cos(.47*phase+time*1.231)));
             spin+=time*1.46;
         }
+        p+=_BrookOffset.xyz;
         float cs=cos(spin),sn=sin(spin);
         float3 u=SafeNormalize(cross(up,abs(up.z)<.85?float3(0,0,1):float3(1,0,0)));
         float3 v=cross(u,up);
@@ -46,10 +47,10 @@
         if(_TrailView>.5&&kind<=55){
             // Bend from the stem base. Preserve a continuous, solid flower,
             // even as the view crosses its petals near the traveler's feet.
-            float3 away=p-_TravelerFoot.xyz;
+            float3 away=nearestWalker(p);
             float nearFeet=1.-smoothstep(.045,.303,dot(away.xz,away.xz));
             nearFeet*=1.-smoothstep(.19,.48,abs(away.y));
-            float3 toEye=GetCameraPositionWS()-_TravelerFoot.xyz;
+            float3 toEye=GetCameraPositionWS()-p+away;
             float q=saturate(dot(toEye,away)/max(.01,dot(toEye,toEye)));
             float3 side=away-toEye*q;
             float lane=(1.-smoothstep(.03,.31,dot(side,side)))*(1.-smoothstep(.18,.46,q));

@@ -34,7 +34,16 @@ public static partial class LayerReview {
         if(!Application.isBatchMode)throw new InvalidOperationException("Offscreen only");
         var banks=UnityEditor.AssetDatabase.LoadAssetAtPath<FourthPlants>("Assets/Resources/LayersFlora/Meadow.asset");
         Need(banks&&banks.rimePaint,"Unprepared ice library");
-        var seats=FrostLayout.Make("Art/LayersFlora/Saddles.tsv");
+        // Preserve the exact baked transforms. A portable yaw reconstruction
+        // can round differently near a borderline seat on an irregular slope.
+        const string folder="Proof/LayersFlora/";
+        Directory.CreateDirectory(folder);
+        byte[] seats;
+        using(var recorder=new StreamWriter(folder+"LiveHosts.tsv",false,new System.Text.UTF8Encoding(false))){
+            seats=FrostLayout.Make("Art/LayersFlora/Saddles.tsv",(h,m,index)=>
+                recorder.WriteLine(FormattableString.Invariant($"{index}\t{h.name}\t{m.m00:R}\t{m.m01:R}\t{m.m02:R}\t{m.m03:R}\t{m.m10:R}\t{m.m11:R}\t{m.m12:R}\t{m.m13:R}\t{m.m20:R}\t{m.m21:R}\t{m.m22:R}\t{m.m23:R}")));
+        }
+        File.WriteAllBytes(folder+"LiveLayout.bin",seats);
         Need(seats.Length>20000,"Empty ice contacts");
         banks.frost=seats;
         UnityEditor.EditorUtility.SetDirty(banks);

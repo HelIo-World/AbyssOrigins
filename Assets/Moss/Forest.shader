@@ -4,6 +4,7 @@ Shader "Moss/Grove" {
  SubShader {
  Tags{"RenderPipeline"="UniversalPipeline" "RenderType"="Opaque" "Queue"="Geometry"}
  HLSLINCLUDE
+ #define CREEK_TERRAIN
  #include "Shade.hlsl"
  ENDHLSL
  Pass {

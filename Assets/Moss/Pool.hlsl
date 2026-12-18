@@ -39,16 +39,17 @@ float3 rippleLight(Screen i,float3 p,float3 v,Light sun,float2 pixel,float t){
     float2 flow=normalize(float2(i.ao.x,1.));
     // Shear the short-wave coordinates by the centreline; a pair of swells
     // and a faster capillary cross-ripple travel at different speeds.
-    float2 s=p.xz+flow*(t*.127);
+    float2 map=brookLocal(p).xz;
+    float2 s=map+flow*(t*.127);
     float2 span=float2(i.tex.x,i.tex.y+t*.269);
     float4 g=stamp(s*.127+span*.022);
     float4 f=stamp(span*float2(.103,.317)+t*float2(.007,.014)+g.xz*.054);
-    float4 h=stamp(p.xz*float2(.044,.161)-float2(.007,.014)*t+g.xz*.031);
+    float4 h=stamp(map*float2(.044,.161)-float2(.007,.014)*t+g.xz*.031);
     // Outside the local bake the surface continues along its authored
     // centreline. A zero shoreline distance would make the entire far stream
     // appear to break into foam at the last row of the current map.
-    float4 bedFlow=currentAt(p.xz,.342);
-    float chart=smoothstep(.08,1.75,chartMargin(p.xz));
+    float4 bedFlow=currentAt(map,.342);
+    float chart=smoothstep(.08,1.75,chartMargin(map));
     float bankWidth=max(.0,i.ao.y-abs(i.tex.x));
     bedFlow=lerp(float4(-flow,min(.63,depth),bankWidth),bedFlow,chart);
     float current=_LayerMix.w*_Pond.y;
@@ -56,14 +57,14 @@ float3 rippleLight(Screen i,float3 p,float3 v,Light sun,float2 pixel,float t){
     float2 crossFlow=float2(-along.y,along.x);
     float t0=frac(.344*t+.079*g.y);
     float t1=frac(t0+.5);
-    float2 head=p.xz*.61+.094*g.xz;
+    float2 head=map*.61+.094*g.xz;
     float4 tideA=stamp(head-.436*along*(t0-.5));
     float4 tideB=stamp(head-.436*along*(t1-.5));
     float4 tide=lerp(tideA,tideB,abs(t0-.5)*2.);
     float shelf=1.-smoothstep(.034,.353,bedFlow.w);
     float2 bend=float2(.0087*(g.z-.49)+.0085*(f.y-.5),.032*(f.x-.49)+.021*(h.w-.5)+.0041*(g.b-.51));
     bend+=.014*float2(cos(12.*span.y+f.z*.616),sin(17.*span.y+12.*f.x))*float2(.2,.44);
-    float2 rill=p.xz-float2(-10.71,20.53);
+    float2 rill=map-float2(-10.71,20.53);
     float fromFall=length(rill);
     float swell=(1.-smoothstep(.798,4.69,fromFall));
     float radial=fromFall*15.82-t*7.441+2.66*(g.g-.5);
@@ -88,7 +89,7 @@ float3 rippleLight(Screen i,float3 p,float3 v,Light sun,float2 pixel,float t){
     float3 liquid=lerp(float3(.009,.184,.177),float3(.082,.622,.487),direct);
     float3 transmit=exp(-depth*float3(3.65,2.138,2.145));
     float3 bottom=bank*float3(.48,.931,.921);
-    float2 bed=p.xz+float2(.032,.117)*t+warp*3.1+.34*g.xy;
+    float2 bed=map+float2(.032,.117)*t+warp*3.1+.34*g.xy;
     float mosaic=edgeShape(bed*.313);
     float submerged=smoothstep(.04,.39,depth)*(1.-smoothstep(1.12,3.42,depth));
     float glow=direct*_Pond.z*mosaic*submerged*(.72*max(.0,h.z)+.09);

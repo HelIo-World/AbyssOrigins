@@ -160,8 +160,19 @@ internal sealed class TerracesShape {
         var a=Cross(s);
         float pitch=Pitch[level];
         if(level==0&&Abs(s-Hut)<36)pitch=.17f;
-        left=left>0?left:Steps(a.l,pitch);
-        right=right>0?right:Steps(a.h,pitch);
+        // The headwater has a much steeper cut than a rolling terrace.
+        // Share its submerged half-metre grid across the three broad
+        // levels, so the far mesh cannot breach the fixed waterfall.
+        float innerPitch=pitch;
+        if(BrookField.Ready&&Abs(s-Field)<72)
+            innerPitch=Min(pitch,Abs(s-Field)<34?.54f:1.13f);
+        // Respect the stair terrace and the vents' short, steep lips as
+        // well. Only the bank containing the ledge needs extra samples.
+        float outerPitch=pitch;
+        if(Abs(s-Hut)<42)outerPitch=Min(pitch,1.13f);
+        if(Abs(s-Acid)<39||Abs(s-Jets)<29)outerPitch=Min(pitch,1.87f);
+        left=left>0?left:Steps(a.l,innerPitch);
+        right=right>0?right:Steps(a.h,outerPitch);
         Ensure(Knees+Apron+left+right+1);
         Vector3 radial=Out(s);
         Ring k=new Ring{s=s,begin=Nv,lip=Nv+Knees-2,walk=Nv+Knees,axis=Nv+Knees+left,ledge=Nv+Knees+left+right,end=Nv+Knees+left+right+1+Apron,radial=radial};
@@ -170,6 +181,11 @@ internal sealed class TerracesShape {
         for(int j=-left;j<=right;j++){
             float u=j<0?a.l*((float)j/left):a.h*((float)j/right);
             float y=j==-left?inner:j==right?outer:Rise(s,u,a);
+            // Sink only the render skin. The shared floor stays at Vale height.
+            if(Abs(s-Field)<72&&BrookField.Ready){
+                var p=radial*(a.r+u);
+                y-=.87f*Fade(-.87f,.81f,BrookField.Edge(p.x,p.z));
+            }
             float m=.015f+.18f*(1-Fade(0,1.04f,Min(a.l+u,a.h-u)));
             Put(radial*(a.r+u)+Vector3.up*y,s,u,m,FloorLight(u,s,a));
         }
@@ -267,11 +283,224 @@ internal sealed class TerracesShape {
         if(start==Ford)start+=Mouth;
         if(end==Ford)end-=Mouth;
     }
+    // A few freshly exposed edges surrounded by their own trail of chips.
+    // Work in metres on the same surface as the motor. Their lower loops
+    // penetrate the bank and the shallow tops stay below a normal foot lift.
+    void Flake(float s,float u,float extent,float phase,int key,bool cold){
+        if(Abs(s-Ford)<13||Abs(s-Hut)<34||Abs(s-Bath)<15||Abs(s-Field)<54||s<19||s>Length-7)return;
+        var strip=Cross(s);
+        if(u<extent-strip.l||u>strip.h-extent||Abs(s-Acid)<17&&u>5||Abs(s-Jets)<15&&u>5)return;
+        Vector3 o=Surface(s,u);
+        float dx=Cos(phase),dz=Sin(phase);
+        Vector3 a=new Vector3(dx,0,dz)*extent;
+        Vector3 b=new Vector3(-dz,0,dx)*(extent*Lerp(.38f,.82f,Random01(key,4)));
+        float high=Min(.113f,.024f+extent*(.19f+.18f*Random01(key,287)));
+        high*=Lerp(.45f,1,Fade(.13f,1.37f,Abs(u)));
+        int count=5+(int)(Random01(key,901)*3);
+        float shade=1.21f+Random01(key,925)*.74f;
+        float slant=Random01(key,989)*.38f-.19f;
+        int bottom=Nv;
+        Ensure(2*count+1);
+        for(int j=0;j<count;j++){
+            float theta=(j+.31f*Random01(key,j+141))*2f*PI/count;
+            float r=Lerp(.68f,1,Random01(key,j+178));
+            var along=(a*Cos(theta)+b*Sin(theta))*r;
+            var q=o+along;
+            float t=At(q.x,q.z,s);
+            var f=Cross(t);
+            float w=Sqrt(q.x*q.x+q.z*q.z)-f.r;
+            float z=Rise(t,w,f);
+            q.y=z-.048f-extent*.26f;
+            Put(q,s,u,shade,.46f);
+            var p=o+along*(.74f+.14f*Random01(key,j+16))+a*slant;
+            p.y=Lerp(o.y,z,.67f)+high*(.31f+.51f*Random01(key,j+77));
+            Put(p,s,u,shade,.86f+.1f*Random01(key,j+122));
+        }
+        int ridge=Nv;
+        Put(o+a*(slant+.11f)+b*(cold?.15f:-.12f)+Vector3.up*high,s,u,shade,1);
+        for(int j=0;j<count;j++){
+            int m=bottom+2*j,n=bottom+2*((j+1)%count);
+            Triangle(m,m+1,n);Triangle(n,m+1,n+1);Triangle(m+1,ridge,n+1);
+        }
+    }
+    void Scree(float start,float end){
+        if(Level>1||end-start<9)return;
+        int zone=Zone(start+7.3f);
+        bool cold=zone==6||start>15100;
+        bool barren=zone==1||zone==5||zone>=9||cold;
+        float tide=Fade(-.65f,.82f,Noise(start*.0213f,92.2f));
+        int fans=(int)(.58f+(barren?6.78f:2.31f)*(.45f+tide)+Random01(Cell,63)*2);
+        for(int j=0;j<fans&&Nv<62800;j++){
+            int seed=Cell*8033+j*179;
+            float s=Lerp(start,end,Random01(seed,3));
+            var f=Cross(s);
+            float u=Lerp(-Min(f.l,9),Min(f.h,10),Random01(seed,6));
+            if(j==0)u=1.59f*(Random01(seed,68)-.5f)-.7f*f.trail;
+            float direction=Random01(seed,9)<.5f?-1:1;
+            float fan=.174f+Random01(seed,7)*.59f;
+            float swing=Noise(s*.03f,25.4f)*1.86f;
+            float grain=Angle(s)+swing;
+            int bits=7+(int)(10*Random01(seed,45));
+            for(int k=0;k<bits;k++){
+                int key=seed*211+k;
+                float g=Random01(key,1);
+                float extent=fan*(1-g*.85f)*(.38f+.62f*Random01(key,33));
+                if(extent<(Level==0?.045f:.126f))continue;
+                float a=s+g*swing+1.8f*(Random01(key,61)-.5f);
+                float b=u+direction*(g*4.72f-.57f)+2.1f*(g+.42f)*(Random01(key,92)-.5f);
+                Flake(a,b,extent,grain+1.33f*(Random01(key,7)-.5f),key,cold);
+            }
+        }
+    }
+    // A calving edge lives outside the walkable cross section. The pale
+    // top, compressed dark ice and fracture faces share a buried base.
+    // Every lod keeps the same outline for each surviving piece.
+    void IceLens(float s,float offset,float length,float width,float lift,
+                 float depth,float turn,int seed,bool drift){
+        var f=Cross(s);
+        Vector3 outwards=Out(s),side=Along(s);
+        float d=Cos(turn),h=Sin(turn);
+        Vector3 a=(side*d+outwards*h)*length;
+        Vector3 b=(outwards*d-side*h)*width;
+        Vector3 o=outwards*(f.r-f.l+offset);
+        float lip=Rise(s,-f.l,f);
+        float origin=drift?-3024f:offset>0?Rise(s,offset-f.l,f):lip;
+        int n=7+(int)(Random01(seed,64)*4);
+        int foot=Nv;
+        float lean=Random01(seed,93)*.37f-.19f;
+        float shear=Random01(seed,92)*.28f-.13f;
+        float tint=Random01(seed,65);
+        float azimuth=Random01(seed,126)*2f*PI;
+        float pitch=drift?.092f:Min(.44f,lift*.896f);
+        float peel=.22f+.77f*Random01(seed,38);
+        float flank=tint<.5f?1f:-1f;
+        int loops=Level<=1?5:3;
+        Ensure(loops*n+2);
+        for(int j=0;j<n;j++){
+            float angle=azimuth+(j+Random01(seed,10+j)*.31f)*(2f*PI/n);
+            float x=Cos(angle),z=Sin(angle);
+            float flint=Random01(seed,20+j);
+            float flange=.34f*peel*Max(0,-z)*Sin(2.16f*angle+7*tint);
+            float r=.784f+.275f*flint+flange;
+            Vector3 delta=(a*x+b*z)*r;
+            float g=Vector3.Dot(delta,side),v=offset+Vector3.Dot(delta,outwards);
+            float t=Clamp(s+g*Belt/(f.r-f.l),0,Length);
+            var strip=Cross(t);
+            float upper=origin+lift+pitch*(x*(.58f-tint)*1.49f-.55f*z+flint*.58f-.4f);
+            upper-=.31f*lift*Max(0,flank*x+z*.32f);
+            if(!drift){
+                float bank=Rise(t,-strip.l,strip);
+                upper+=Clamp(bank-lip,-.53f,.53f)*.69f;
+                float inset=f.r-f.l+v-strip.r+strip.l;
+                if(inset>.03f){
+                    float walk=Rise(t,inset-strip.l,strip);
+                    upper=Min(upper,walk+.048f+.071f*Fade(1.04f,.06f,inset));
+                }
+            }
+            float roll=(.167f+Random01(seed,72+j)*.137f)*Min(depth,1);
+            float cut=Min(.154f,.251f*depth)*(.48f+.71f*flint);
+            Vector3 root=o+a*shear+b*lean;
+            void RingPoint(Vector3 point,float y,float grade,float ao){
+                point.y=y;
+                Put(point,t,v-f.l,grade+.048f*tint,ao);
+            }
+            RingPoint(root+delta*(.68f+.146f*flint),origin-depth,3f,.52f);
+            if(loops==5){
+                RingPoint((root+o)*.5f+delta*(.912f+.052f*flint),
+                    Lerp(origin-depth,upper-cut-roll,.65f),3.11f,.76f);
+                RingPoint(o+delta*.94f,upper-cut-roll*.69f,3.17f,.61f);
+            }
+            RingPoint(o+delta,upper-cut,3.48f,.93f);
+            RingPoint(o+delta*(.74f+.215f*flint),upper,3.66f+.132f*flint,.9f+.097f*tint);
+        }
+        int crown=Nv;
+        Put(o+Vector3.up*(origin+lift+.151f*pitch),s,offset-f.l,3.67f+.201f*tint,1);
+        Put(o+Vector3.up*(origin-depth),s,offset-f.l,3f,.55f);
+        for(int j=0;j<n;j++){
+            int m=foot+j*loops,k=foot+((j+1)%n)*loops;
+            Triangle(crown+1,k,m);
+            for(int l=0;l<loops-1;l++){
+                Triangle(m+l,k+l,k+l+1);
+                Triangle(m+l,k+l+1,m+l+1);
+            }
+            Triangle(crown,m+loops-1,k+loops-1);
+        }
+    }
+    void Breakwater(float start,float end){
+        if(end<18170||Level>3)return;
+        const int salt=831419;
+        for(int j=0;j<9;j++){
+            int key=salt+Cell*3769+j*181;
+            float s=Lerp(start+.27f,end-.27f,Random01(key,1));
+            float pressure=Fade(-.58f,.74f,Noise(s*.095f,37.91f));
+            float lane=Max(Near(s,18248,1.71f,5.86f),Near(s,Length-16,1.9f,5.1f));
+            float length=.51f+1.85f*Random01(key,31);
+            float skew=.88f*Noise(.063f*s,18.13f)+.52f*Random01(key,7)-.26f;
+            float lift=(.092f+(.296f+.772f*pressure)*Random01(key,3))*(1-.841f*lane);
+            if(j<6&&length>.43f+.27f*Level){
+                // Pressure ice is keyed into the rim. The central gaps
+                // frame the opening instead of bounding a straight path.
+                float width=.37f+(.133f+.466f*Random01(key,15))*length;
+                IceLens(s,-.26f,length,width,lift,1.28f+1.87f*pressure,skew,key,false);
+                // One fracture fans out as tilted slivers lodged below the
+                // main slab. They do not protrude into the walking lane.
+                if(Level<3){
+                    int flakes=1+(int)(pressure*3f);
+                    for(int k=0;k<flakes;k++){
+                        int seed=key+k*113+614;
+                        float pos=s+(Random01(seed,19)-.5f)*length*1.27f;
+                        if(pos>Length-.17f)continue;
+                        float height=lift*(.38f+1.51f*Random01(seed,993));
+                        float span=.44f+length*Random01(seed,28)*.83f;
+                        float edge=.168f+.304f*width;
+                        IceLens(pos,-.47f-width*.38f,span,edge,height,
+                            1.68f+1.11f*pressure,skew+.8f*Random01(seed,43)-.4f,seed,false);
+                    }
+                }
+                if(Level<2){
+                    int pieces=3+(int)(5*pressure);
+                    for(int k=0;k<pieces;k++){
+                        int seed=key+17*k+231;
+                        float r=.128f+Random01(seed,3)*.361f;
+                        float pos=s+(.5f-Random01(seed,2))*length*1.97f;
+                        if(pos<18170||pos>=Length-.4f)continue;
+                        if(Level==1&&r<.3f)continue;
+                        IceLens(pos,.27f+Random01(seed,7)*1.26f,r,.74f*r,
+                            Min(.059f,.123f*r),.28f,skew+.536f*Random01(seed,8),seed,false);
+                    }
+                }
+            }
+            if(j<4&&s>18192){
+                // Interrupted rafts at the low water line. Avoid the lip
+                // of the funnel, where the water surface drops away.
+                float off=5.1f+13.2f*Random01(key,88);
+                var f=Cross(s);
+                var center=Out(s)*(f.r-f.l-off)-new Vector3(57,0,-3);
+                if(center.sqrMagnitude<75*75)continue;
+                float size=.396f+2.59f*Random01(key,73)*(.57f+pressure*.51f);
+                if(size<.4f*Level)continue;
+                IceLens(s,-off,size,.61f*size,.111f+.078f*size,.64f,skew,key+131,true);
+                if(Level<=1){
+                    for(int k=1;k<=4;k++){
+                        float q=.221f+Random01(key,94+k)*.41f;
+                        float pos=s+size*(.82f+.243f*k+.77f*Random01(key,37+k));
+                        if(pos>=Length)continue;
+                        IceLens(pos,-off+size*(Random01(key,k+26)*1.73f-.865f),
+                            q,q*.591f,.118f,.38f,skew+k*.22f,key+157*k,true);
+                    }
+                }
+            }
+        }
+    }
     public void Cook(int sector,int level){
         Cell=sector;Level=level;
         Nv=Nt=SurfaceTriangles=0;
         Limits(sector,out float start,out float end);
         float ds=StepIn[level];
+        float mid=start+Span*.5f;
+        if(BrookField.Ready&&Abs(mid-Field)<64)
+            ds=Min(ds,Abs(mid-Field)<32?.5f:1f);
+        if(Abs(mid-Hut)<48||Abs(mid-Acid)<44||Abs(mid-Jets)<32)ds=Min(ds,2f);
         var previous=First=Row(start,0);
         for(float s=start;s<end;){
             s=Min(s+ds,end);
@@ -284,6 +513,8 @@ internal sealed class TerracesShape {
         else Boundary(First);
         if(end==Length||end==Ford-Mouth)Break(Final,true);
         else Boundary(Final);
+        Scree(start,end);
+        Breakwater(start,end);
         Low=High=V[0].p;
         for(int i=0;i<Nv;i++){
             var p=V[i].p;

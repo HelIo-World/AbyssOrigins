@@ -165,33 +165,58 @@ public static partial class LayerReview {
         // A shallow hanging fan of long basalt prisms, followed much lower
         // by the folded ice ridge. Both groups grow outside the walkable rim.
         public void Flutes(float at,bool ice){
-            int off=ice?987:721;
-            float J(int n,int key)=>Random01(n+off,key);
-            for(int q=0;q<2;q++){
-                int side=2*q-1;
-                for(int j=0;j<34;j++){
-                    float ds=2.64f*(j-15)+J(j,771);
-                    float s=at+ds;
-                    float crest=.51f+.36f*Cos(.191f*ds+.414f+q)+.16f*J(j,104);
-                    float opening=Abs(ds-(ice?7f:9f));
-                    if(side<0&&opening<(ice?3.6f:9f))continue;
-                    float fold=.34f+.66f*Fade(2,21,opening);
-                    float deep=ice?9+2.44f*J(j,162):26+8.6f*J(j,225);
-                    float width=.64f+J(j,783)*1.62f;
-                    var a=Cross(s);
-                    float offset=ice?4.38f:6.75f;
-                    float u=side*((side==1?a.h:a.l)+offset+3.92f*J(j,92));
-                    var basePoint=Square(s,u,-deep);
-                    float height=deep+(ice?14.5f:26f)*(crest*fold+.19f*J(j,422));
-                    if(side<0)height-=ice?4.25f:10.6f;
-                    var drift=Out(s)*side*(ice?5.24f:8.86f)+Along(s)*(ice?-2.23f:5.7f)*(J(j,772)-.28f);
-                    float turn=40f*(J(j,983)-.5f);
-                    Tooth(j+off,basePoint,s,width*1.34f,width*1.05f,height,turn,drift,ice?2.12f:1.17f,ice?.098f:.76f,ice?6:7,.94f);
-                    for(int n=0;n<3;n++){
-                        Vector3 p=basePoint+Along(s)*(n-1)*1.14f-Out(s)*1.93f*side;
-                        Tooth(2421+j*3+n,p,s,.633f+width*.35f,.753f,height*(.735f+.201f*J(j,336+n)),turn-6,drift*.812f,
-                            ice?2.25f:1.17f,ice?.12f:.83f,6);
+            int mineral=ice?987:721;
+            for(int side=-1;side<=1;side+=2){
+                // Each bank fractures independently. Large faults leave wide
+                // gaps, then splinter into a short fan with a shared dip.
+                int salt=mineral+side*3917;
+                float J(int n,int key)=>Random01(n+salt,key);
+                float center=-41+J(33,511)*4.5f;
+                for(int group=0;center<48;group++){
+                    float slope=J(group,35)*2-1;
+                    float rake=(ice?-.25f:.11f)+.42f*slope;
+                    float mass=.71f+.42f*J(group,713);
+                    float cut=J(group,171);
+                    float width=3.13f+J(group,784)*5.37f;
+                    int count=2+(int)(J(group,633)*5);
+                    for(int j=0;j<count;j++){
+                        int key=group*337+59*j;
+                        float q=j==0?0:2*J(key,99)-1;
+                        float ds=center+q*width*.72f;
+                        float opening=Abs(ds-(ice?7:9));
+                        if(side<0&&opening<(ice?3.4f:8.7f))continue;
+                        float s=at+ds;
+                        var a=Cross(s);
+                        float crest=(.57f+.5f*J(key,414))*(1-.52f*Abs(q))*mass;
+                        float fold=side>0?1:.43f+.57f*Fade(4,21,opening);
+                        float tall=(ice?16.4f:26.5f)*crest*fold;
+                        if(side<0)tall-=ice?2.42f:7.55f;
+                        float depth=(ice?8.3f:20.1f)*(1+.46f*J(key,162));
+                        float w=(j==0?1.41f:.72f)*(.81f+1.46f*J(key,783));
+                        float reach=3.27f+4.66f*cut+q*slope*3.67f+J(key,976)*3.87f;
+                        float u=side*((side==1?a.h:a.l)+Max(reach,2.5f+w*1.47f));
+                        float lean=Clamp(rake+.12f*(J(key,47)-.5f)+q*.22f,-.72f,.64f);
+                        float height=Max(depth*.47f,depth+tall);
+                        var drift=(Out(s)*side*(.113f+.233f*J(key,102))+Along(s)*lean)*height;
+                        float turn=43*slope+31f*(J(key,983)-.5f);
+                        bool crown=ice&&J(key,927)>.24f;
+                        float tip=crown?.059f+.16f*J(key,36):.59f+.29f*J(key,142);
+                        Tooth(key+salt,Square(s,u,-depth),s,w*1.28f,w*(.69f+.61f*J(key,74)),height,
+                            turn,drift,ice?2.12f:1.17f,tip,ice?6:7,.94f);
+                        int shards=1+(int)(J(key,635)*3);
+                        for(int part=0;part<shards;part++){
+                            int p=key+part*20051;
+                            float span=2*J(p,778)-1;
+                            float h=height*(.58f+.37f*J(p,194));
+                            float b=w*(.21f+.37f*J(p,892));
+                            float offset=side*w*(.51f+.46f*J(p,613));
+                            var foot=Square(s,u-offset,-depth)+Along(s)*span*w*1.25f;
+                            var fall=drift*(h/height)+Along(s)*(span*h*.1f);
+                            Tooth(p+salt+315,foot,s,b,b*(.54f+J(p,811)),h,
+                                turn+span*21,fall,ice?2.25f:1.17f,ice?.098f:.83f,6);
+                        }
                     }
+                    center+=width+Lerp(1.7f,8.2f,J(group,673));
                 }
             }
             Store(ice?"Glacier":"Pipes");
@@ -199,35 +224,47 @@ public static partial class LayerReview {
         public void Shore(){
             // Each volume has a pale shelf and a steep lip. Small floes at
             // the waterline pick up spray without hiding the central basin.
-            for(int j=0;j<95;j++){
-                float s=Length-1.8f-2.51f*j;
-                float size=.38f+.91f*Random01(j,77);
+            float span=1.4f;
+            for(int j=0;span<240;j++){
+                float s=Length-span;
+                float size=.37f+.94f*Random01(j,77);
+                span+=size*(1.74f+1.78f*Random01(j,112));
                 var a=Cross(s);
-                float u=-a.l-2.06f*size;
+                float u=-a.l-(1.89f+Random01(j,214)*.64f)*size;
                 float h=Max(.1f,Rise(s,-a.l,a)+3024);
                 float lip=.41f+.86f*Random01(j,595);
                 float trough=Max(Near(s,18248,7,12),Near(s,Length-16,6,13));
                 float level=h-Lerp(1.37f,3.8f,Random01(j,421))-.9f*trough;
                 float top=Max(.39f,level-1.45f*trough);
                 Tooth(2067+j,Radial(s,u,-3027),s,3.29f*size,3.57f*size,3+top,-15+28*lip,Out(s)*.27f,2.62f,.88f,9);
-                if(j%4==2){
+                if(Random01(j,695)<.245f){
                     float r=2.1f+5.3f*Random01(j,522);
                     Tooth(j+7219,Radial(s,u-3.86f-r,-3026.9f),s,r,1.47f*r,2.86f+.62f*lip,53*lip,Along(s)*.42f,2.68f,.81f,10);
                 }
-                if(trough<.35f&&j%4!=1){
+                if(trough<.35f&&Random01(j,92)<.57f){
                     float t=1.16f+Random01(j,492);
-                    Tooth(5432+j,Radial(s,u-.17f,-3025.8f),s,t*.62f,t*1.14f,h+t,38,Out(s)*(-2.54f),2.28f,.32f,6);
+                    Tooth(5432+j,Radial(s,u-.17f,-3025.8f),s,t*.62f,t*1.14f,h+t,76*lip-9,Out(s)*(-1.74f-1.28f*lip)+Along(s)*(1.3f-2.64f*Random01(j,918)),2.28f,.32f,6);
                 }
             }
             // Erode the terminal bluff beyond the last walking position.
             for(int i=0;i<22;i++){
-                float u=-4+i*1.23f;
+                float u=-4+i*1.23f+1.75f*(Random01(i,181)-.5f);
                 float s=Length+1.92f+2.81f*Random01(i,802);
                 float d=3+4.14f*Random01(i,373);
-                Tooth(8157+i,Radial(s,u,-3026.21f),s,2.1f,3.57f,d,3*i,Out(s)*.53f,2.66f,.86f,8);
+                Tooth(8157+i,Radial(s,u,-3026.21f),s,1.44f+1.51f*Random01(i,368),2.6f+Random01(i,870),d,63*Random01(i,297),Out(s)*.53f,2.66f,.86f,8);
             }
             Store("Brash");
         }
+    }
+    public static void Ridges(){
+        if(!Application.isBatchMode)throw new InvalidOperationException("Batch only");
+        var work=new Cornice();
+        work.Flutes(13824,false);
+        work.Flutes(16896,true);
+        work.Shore();
+        foreach(var part in new[]{"Glacier","Pipes","Brash"})
+            AssetDatabase.SaveAssetIfDirty(AssetDatabase.LoadAssetAtPath<Mesh>("Assets/Resources/Reach/"+part+".asset"));
+        Transects();
     }
     public static void Carve(){
         if(!Application.isBatchMode)throw new InvalidOperationException("Batch only");

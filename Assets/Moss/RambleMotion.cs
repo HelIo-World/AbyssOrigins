@@ -45,7 +45,7 @@ public sealed partial class Wayfarer {
         var prior=leg.point;
         float before=leg.elapsed/leg.span;
         float pivot=Ease(120,340,Abs(turn));
-        float response=Lerp(.31f,Lerp(.066f,.10f,Ease(.09f,.62f,velocity.magnitude)),pivot);
+        float response=Lerp(.35f,Lerp(.066f,.10f,Ease(.09f,.62f,velocity.magnitude)),pivot);
         if(leg.Remaining>response){
             leg.span=response/(1-before);
             leg.elapsed=leg.span*before;
@@ -56,14 +56,14 @@ public sealed partial class Wayfarer {
         float timeToContact=leg.Remaining-dt;
         leg.elapsed=Min(leg.elapsed+dt,leg.span);
         float u=leg.elapsed/leg.span;
-        float halfContact=.5f*period*Lerp(1.075f,.66f,run)*(1-.26f*grade-.33f*pivot);
+        float halfContact=.5f*period*Lerp(1.01f,.543f,run)*(1-.26f*grade-.33f*pivot);
         // Re-plan only during flight. The contact target leads the moving hip
         // by half the load interval; at constant speed it is fixed in space.
         float lead=moving?timeToContact+halfContact:0;
         float az=Clamp(turn*lead,-27,27);
         var drift=Around(az*.5f)*(velocity*lead);
         float gallop=run*(1-grade*.74f)*(1-pivot);
-        if(moving)drift+=velocity*(.015f*gallop);
+        if(moving)drift+=velocity*(.006f*gallop);
         var target=HomeFoot(here,yaw+az,side)+drift;
         float old=PawTravel(before,gallop);
         float factor=(PawTravel(u,gallop)-old)/Max(.000001f,1-old);
@@ -74,8 +74,15 @@ public sealed partial class Wayfarer {
         var cross=Around(-yaw)*(leg.point-Horizontal(here));
         float swing=Ease(0,.33f,u);
         cross.x=side*Lerp(side*cross.x,Clamp(side*cross.x,.085f+.01f*pivot,.101f),swing);
-        float range=.140f+.037f*gallop-.057f*grade-.033f*pivot;
-        cross.z=Lerp(cross.z,Clamp(cross.z,-range,range),swing);
+        // Let the ankle decelerate above the landing point instead of
+        // dragging it forward with the range limit in the last few ms.
+        float range=.143f+.034f*gallop-.057f*grade-.033f*pivot;
+        if(cross.z<0)range+=Lerp(.011f,.029f,gallop)*(1-grade)*Ease(.73f,.93f,u);
+        // Let a released ankle roll forward as the leg unfolds.
+        // At a sudden change of speed the rear paw can already be near
+        // full extension at lift-off, well before the normal swing arc.
+        float release=Ease(range-.018f,range+.025f,cross.z);
+        cross.z=Lerp(cross.z,Clamp(cross.z,-range,range),Max(swing,release));
         // A sudden reversal late in flight must not snap a landing paw
         // backward across the ground as the predicted heading changes.
         float fromZ=(Around(-yaw)*(prior-Horizontal(here))).z;
@@ -110,10 +117,11 @@ public sealed partial class Wayfarer {
         float drive=Max(speed,Abs(turn)*.00146f);
         bool moving=drive>.012f;
         float run=Ease(TrailMotor.WalkSpeed*1.02f,TrailMotor.RunSpeed*.966f,speed);
-        // Keep the planted paw under the hip. At full speed the forward
-        // half-contact plus toe lead must fit the .177 m reach in Swing.
-        float walkPeriod=Lerp(.34f,.240f,Clamp01(drive/TrailMotor.WalkSpeed));
-        float period=Min(Lerp(walkPeriod,.185f,run)-r.grade*Lerp(.053f,.028f,run),49f/Max(1,Abs(turn)));
+        // One arm swing per opposing stride. Spend the extra time on
+        // the free paw so the slower shoulder rhythm stays in step at
+        // full travel speed. Keep the short recovery on slopes and turns.
+        float walkPeriod=Lerp(.34f,.274f,Clamp01(drive/TrailMotor.WalkSpeed));
+        float period=Min(Lerp(walkPeriod,.226f,run)-r.grade*Lerp(.082f,.064f,run),49f/Max(1,Abs(turn)));
         r.due-=dt;
         // A new walk starts with both paws under the hips. Its first step
         // and the first step out of a pivot must be shorter than a stride.
@@ -133,8 +141,12 @@ public sealed partial class Wayfarer {
         float error=Offset(leg,HomeFoot(here,yaw,r.next),yaw);
         var local=Around(-yaw)*(leg.point-Horizontal(here));
         bool crossing=r.next*local.x<.080f || r.next*local.x>.113f || Abs(DeltaAngle(leg.yaw,yaw))>25;
+        // A fast change of direction can strand the supporting paw on
+        // the low side of a slope. Unload it as the other paw approaches,
+        // before the pelvis has to drop to keep the rear leg planted.
+        float reachLimit=.139f-.011f*run-.052f*r.grade;
         bool early=crossing && opposite.Remaining<=.113f ||
-                   local.z>.116f+.007f*run-.049f*r.grade && opposite.Remaining<=Max(Max(run*.167f,.042f*r.grade),Abs(turn)*.000139f);
+                   local.z>reachLimit && opposite.Remaining<=Lerp(.093f,.181f,run);
         // Turn on the supporting foot before transferring the load.
         bool handoff=!opposite.swinging || speed>.16f;
         if(!leg.swinging && handoff && (r.due<=0 || early)){
@@ -146,11 +158,11 @@ public sealed partial class Wayfarer {
                 float interval=!moving?.192f:first?Min(.152f,period*.77f):period;
                 if(moving && !opposite.swinging && speed>.28f){
                     float rear=(Around(-yaw)*(opposite.point-Horizontal(here))).z;
-                    interval=Min(interval,Max(.114f,(.119f-.042f*r.grade-rear)/speed));
+                    interval=Min(interval,Max(.114f,(.144f-.066f*r.grade-rear)/speed));
                 }
                 leg.swinging=true;
                 leg.elapsed=0;
-                leg.span=interval*(first || !moving?.93f:Lerp(.925f,1.34f,run));
+                leg.span=interval*(first || !moving?.93f:Lerp(.99f,1.49f,run));
                 r.beat=0;
                 r.due=interval+Clamp(r.due,-dt,0);
                 r.next=-r.next;
@@ -166,10 +178,10 @@ public sealed partial class Wayfarer {
         r.brake=Lerp(r.brake,0,1-Exp(-dt*8))+Clamp(speed-r.lastSpeed,-.75f,.75f);
         r.lastSpeed=speed;
         var split=Around(-yaw)*(r.left.point-r.right.point);
-        float wave=Clamp(-split.z/Lerp(.239f,.299f,run),-1,1);
+        float wave=Clamp(-split.z/Lerp(.268f,.331f,run),-1,1);
         float sway=Clamp((r.left.lift-r.right.lift)/Lerp(.047f,.12f,run),-1,1);
         float bounce=Lerp(Clamp01((r.left.lift+r.right.lift)/.047f),.5f+.5f*Cos(2*PI*(r.beat-.08f)),run);
-        Spring(ref r.drive,ref r.speed,new Vector4(wave,sway,bounce,r.turn),44,.86f,dt);
+        Spring(ref r.drive,ref r.speed,new Vector4(wave,sway,bounce,r.turn),38,.92f,dt);
         Spring(ref r.follow,ref r.followSpeed,r.drive,22,.74f,dt);
         Spring(ref r.tips,ref r.tipSpeed,r.follow,16,.73f,dt);
     }
@@ -258,29 +270,35 @@ public sealed partial class Wayfarer {
         footR=Fit(Landing(oldR,ref r.right,r.left.swinging),origin,inverse,ground,out var right);
         highestMiss=0;
         float pace=r.pace,run=r.run,wave=r.drive.x,sway=r.drive.y;
-        float slopeRoll=Clamp((footR.goal.y-footR.lift-footL.goal.y+footL.lift)*151f,-13.4f,13.4f);
-        r.roll=Lerp(r.roll,slopeRoll,1-Exp(-dt*36));
+        // Read the bank under the hips. The underside of a rolling paw
+        // rises even on a flat floor and must not tip the whole spine.
+        var across=transform.right*.089f;
+        float bank=ground==null?0:ground.Height(origin.x+across.x,origin.z+across.z)-ground.Height(origin.x-across.x,origin.z-across.z);
+        float slopeRoll=Clamp(Atan2(bank,.178f)*Rad2Deg,-13.4f,13.4f);
+        r.roll=Lerp(r.roll,slopeRoll,1-Exp(-dt*18));
         float ease=(1-pace)*(1-r.grade), rest=Sin(1.39f*r.clock)*ease;
-        float roll=sway*(2.45f-.85f*run)*(1-.9f*r.grade)+r.roll+rest*1.62f;
-        float twist=-wave*(6.7f+3.7f*run)-2.6f*rest;
-        float contact=Clamp01((footL.lift+footR.lift)/.052f);
-        // One bounce per step. The highest point falls between push-off and catch.
-        float air=.5f+.5f*Cos(2*PI*(r.beat-.105f));
-        float rise=Lerp(-.028f*pace+.021f*contact,-.047f+.044f*air,run)-.007f*r.grade*pace;
+        float roll=sway*(1.69f-.74f*run)*(1-.9f*r.grade)+r.roll+rest*1.62f;
+        float twist=-wave*(5.8f+2.4f*run)-2.6f*rest;
+        // Settle into the receiving leg *before* full ankle extension.
+        // A soft arc spans both contacts instead of copying toe height.
+        float contact=.5f-.5f*Cos(2*PI*(r.beat-.015f));
+        float air=.5f+.5f*Cos(2*PI*(r.beat+.042f));
+        float rise=Lerp((-.033f+.019f*contact)*pace,-.046f+.026f*air,run)-.007f*r.grade*pace;
         rise+=Max(0,Min(.003f,Max(footL.goal.y,footR.goal.y)-.129f)-rise)*r.grade;
         rise-=.007f*ease+.0025f*rest*rest;
-        var hips=new Vector3((.022f-.009f*run)*sway+.012f*rest,rise,-.004f*run);
+        var hips=new Vector3((.015f-.005f*run)*sway+.012f*rest,rise,-.004f*run);
         Land(hips,roll,twist,pace+6.9f*run);
         // Spend airborne clearance before lowering the hips. Never move a
         // support point or scale either leg to solve a reach constraint.
-        Sole Lift(int k,Sole foot){
+        Sole Lift(int k,Sole foot,bool free){
             float reach=Reach(k,foot);
-            float extra=Min(.026f,reach)*Ease(0,.012f,foot.lift);
+            float released=free?Ease(.045f,.115f,-foot.advance):0;
+            float extra=Min(.032f,reach)*Max(released,Ease(0,.006f,foot.lift));
             foot.goal.y+=extra;
             foot.lift+=extra;
             return foot;
         }
-        footL=Lift(Minus,footL);footR=Lift(Plus,footR);
+        footL=Lift(Minus,footL,r.left.swinging);footR=Lift(Plus,footR,r.right.swinging);
         hips.y-=Max(Reach(Minus,footL),Reach(Plus,footR));
         Land(hips,roll,twist,pace+6.9f*run);
         // On a steep cross-slope leave room for the high-side cuff.
@@ -371,10 +389,10 @@ public sealed partial class Wayfarer {
     // that control along the bend bisector and carry the paw along the
     // second span. A rigid rotation of the whole elbow folds the biceps.
     void SwingPaw(int a,int s,float beat,float delay,float high,float drift,float breath,float turn,float pace,float run){
-        float swing=.84f*beat+.16f*delay;
+        float swing=Lerp(beat,delay,.16f+.12f*pace);
         float rear=Max(0,-swing);
         float front=Max(0,swing);
-        float arc=(13.5f+21f*run)*swing-6.1f*pace-.6f*run+1.9f*drift+.43f*high;
+        float arc=(13f+20.2f*run)*swing-6.1f*pace-.6f*run+1.9f*drift+.43f*high;
         float bend=8.6f*pace+60f*run+13f*run*front+6.4f*delay+2.7f*(delay-beat)+1.37f*breath+.18f*high;
         var slide=Quaternion.Euler(0,s*(3.8f+2.4f*run)*swing,s*(.44f*breath+1.2f*rear));
         var top=Quaternion.Euler(arc,-s*(6*front+3*run*front+6*rear)-3*turn,
@@ -411,13 +429,18 @@ public sealed partial class Wayfarer {
         float ease=1-pace, glance=ease*Range(.6f,1.24f,1.95f,2.7f,Repeat(t,8.91f));
         float lean=7.1f*pace+23.3f*run+Clamp(r.brake,-.85f,.85f)*4f+1.45f*pace*(1-r.drive.z)+1.5f*ease;
         float h=turn*10f+slow*(2-.99f*pace)+glance*6.3f;
-        float nod=(r.drive.z-r.follow.z)*4.65f+.88f*b+glance*2.4f;
+        float nod=(r.drive.z-r.follow.z)*2.97f+.88f*b+glance*2.4f;
         float tilt=turn*(1.7f+run*1.08f)+.71f*gust+2.8f*glance;
         Set(1,Quaternion.Euler(-lean*.63f+2.3f*run+.32f*b,-twist*.97f+h*.141f,-roll*.79f+.4f*tilt));
         Set(2,Quaternion.Euler(-lean*.37f+4.3f*run+.41f*b,-twist*.78f+h*.183f,-roll*.46f+.28f*tilt),
             Vector3.up*(.00188f*b));
         Set(3,Quaternion.Euler(.38f*nod+.23f*lean,.263f*h,.071f*tilt));
         Set(4,Quaternion.Euler(.62f*nod+.49f*lean+3.5f*run,.413f*h+.54f*twist,.249f*tilt));
+        // Keep the face level while the shoulders swing below it. Leave
+        // enough bank for intentional turns, idle glances and uneven ground.
+        var axis=rotation[4]*Vector3.up;
+        float steady=pace*(1-.65f*Abs(turn))*(1-.76f*r.grade);
+        Aim(4,Quaternion.AngleAxis(Atan2(axis.x,axis.y)*Rad2Deg*.61f*steady,Vector3.forward)*rotation[4]);
         Set(5,Quaternion.Euler(2.9f*pace+5.9f*run-2.7f*r.follow.z,-2.67f*r.tips.y,-1.03f*r.tips.x));
         Set(6,Quaternion.Euler(1.8f*pace+2.9f*(r.follow.z-r.tips.z),-3.4f*r.tips.y,1.25f*gust));
         float clear=Max(r.tail,.72f*Ease(.001f,-.107f,Min(footL.advance,footR.advance)));

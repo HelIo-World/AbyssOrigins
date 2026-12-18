@@ -193,12 +193,12 @@ public sealed partial class Wildlife {
         float swim=u+(sea?.044f:.077f)*Sin(1.31f*t);
         var p=a.anchor+a.along*(a.major*Cos(swim))+a.outward*(a.minor*Sin(swim));
         var dir=Course(a.along,a.outward,-a.major*Sin(swim)*a.rate,a.minor*Cos(swim)*a.rate);
-        float water=sea?a.anchor.y+Wave(p):creek?.00713f*p.z:a.anchor.y;
+        float water=sea?a.anchor.y+Wave(p):a.inBrook?.00713f*p.z:a.anchor.y;
         float jump=SmoothStep(0,1,InverseLerp(.731f,.999f,Cos(1.256f*t)));
         float dive=Hermite(.67f,.985f,Sin(.884f*t));
         var avoid=Flat(p-traveler);
         float near=1-Hermite(.17f,1.39f,avoid.magnitude);
-        if(!sea&&!creek)p+=.66f*near*avoid.normalized;
+        if(!sea&&!a.inBrook)p+=.66f*near*avoid.normalized;
         p.y=water+a.size*(sea?.011f+.096f*Sin(t*2.11f)-.206f*dive:
             -.029f+.022f*Sin(4.287f*t)+.116f*jump-.123f*dive-.157f*near);
         a.head=(dir+Vector3.up*((sea?.119f:.048f)*Cos(2.61f*t)-.143f*jump*Sin(1.256f*t))).normalized;

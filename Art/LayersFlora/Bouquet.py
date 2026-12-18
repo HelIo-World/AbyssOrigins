@@ -109,51 +109,56 @@ def star(lod,g):
         out=arm(angle);across=side(angle)
         length=1.+.049*sin(4.17*i+.319)
         def warp(u,k):
-            # Small offset at the root, pale broad shoulders and curled sharp tips.
             q=np.maximum(.0001,np.sin(pi*u))
-            width=(.013+.347*q**.689*(.933+.166*u))*(1.-.34*soft(.739,.979,u))
-            y=(.047+.142*u+.071*q+.067*k*k*q-.041*k*q+u*u*(.073*sin(6.884*i)-.089))
-            y+=.052*np.sin(7.9*u+1.724*i)*u
-            x=k*width+.094*u*u*sin(4.71*i)-.026*q
-            z=u*length+.024*width*k*k
+            # Broad pearly shoulder, rolled edge and a shallow trough down
+            # the midrib. Sample exactly the same surface at every distance.
+            width=(.012+.343*q**.729*(.847+.353*u))*(1.-.372*soft(.691,.967,u))
+            y=.036+.104*u+.113*q+.166*k*k*q-.056*k*q
+            y+=u*u*(.103*sin(6.884*i)-.074)+.065*np.sin(7.9*u+1.724*i)*u
+            y-=.034*q*np.exp(-k*k*19.)
+            x=k*width+.079*u*u*sin(4.71*i)-.021*q
+            z=u*length+.021*width*k*k
             return crown+R*((x[...,None]*across+y[...,None]*UP+z[...,None]*out)@axis.T)
         if lod==0:
-            u=np.array([.022,.134,.263,.422,.563,.693,.793,.892,.979,1])[:,None]
-            k=np.array([-1,-.55,0,.58,1.])[None,:]
+            u=np.array([.022,.142,.273,.432,.558,.689,.773,.863,.943,1])[:,None]
+            k=np.array([-1,-.52,0,.54,1.])[None,:]
             p=warp(u,k)
             n=norm(np.cross(np.gradient(p,axis=0),np.gradient(p,axis=1)))
-            n=norm(n*.719+.281*(axis@UP))
-            c=hue('fffaff','dcd4e6',soft(.711,.531,u+.491*k*k))
-            c+=((.712-u)*k*3.42-2.83*soft(.121,.0,np.abs(k)))[...,None]
+            n=norm(n*.769+.231*(axis@UP))
+            c=hue('fffcff','e2ddea',soft(.558,.105,u+.233*k*k))
+            c+=((.712-u)*k*4.83-3.42*soft(.182,.0,np.abs(k)))[...,None]
             sheet('Ivory • blade %d'%(i+1),p,c,PETAL,g,n=n,st=curves_uv(k,u),reverse=True,weight=1.)
         elif lod==1:
-            uv=np.array([[0,.014],[-1,.351],[1,.351],[-1,.733],[1,.733],[0,1.]])
-            p=warp(uv[:,1],uv[:,0])
-            c=hue('fffaff','dfd7e3',soft(.681,.405,uv[:,1]))
-            n=norm(UP+.146*uv[:,:1]*across)
-            addmesh('Ivory • pointed arch',p,[(0,1,2),(1,3,2),(3,4,2),(3,5,4)],c,PETAL,g,
-                    st=uv,n=n,weight=1.)
+            uv=np.array([[0,0],[-1,.295],[-1,.525],[-1,.727],[0,1],[1,.727],[1,.525],[1,.295],[0,.49]])
+            stop=uv[:,1];edge=uv[:,0]
+            p=warp(stop,edge)
+            c=hue('fffcff','e1dceb',soft(.552,.094,stop+.178*edge*edge))
+            n=norm(np.cross(warp(stop+.023,edge)-warp(stop-.023,edge),
+                            warp(stop,edge+.155)-warp(stop,edge-.155)))
+            n=norm(n*.64+.36*(axis@UP))
+            fan=[(8,(j+1)%8,j) for j in range(8)]
+            addmesh('Ivory • cupped shoulder',p,fan,c,PETAL,g,st=uv,n=n,weight=1.)
         else:
-            mid=warp(np.array([.504]),np.array([0]))[0]
+            mid=warp(np.array([.545]),np.array([0]))[0]
             end=warp(np.array([1.]),np.array([0]))[0]
-            b=(axis@across)*R*.47
-            p=np.array([crown,mid-b,mid+b,end])
-            n=np.tile(axis@UP,(4,1))
+            b=(axis@across)*R*.471
+            p=np.array([crown,mid-b+.039*R*(axis@UP),mid+b+.045*R*(axis@UP),end])
+            n=norm((axis@UP)+np.array([-.13*(axis@out),.18*(axis@across),-.16*(axis@across),.18*(axis@out)]))
             addmesh('Ivory • distant lance',p,[(0,1,2),(2,1,3)],
-                    [col('e2dcec'),col('fefafa'),col('f6eff8'),col('fffaff')],PETAL,g,
-                    st=[(0,0),(-1,.54),(1,.54),(0,1)],n=n,weight=1.)
+                    [col('dcd5e5'),col('fffaff'),col('fbf5fe'),col('fffaff')],PETAL,g,
+                    st=[(0,0),(-1,.545),(1,.545),(0,1)],n=n,weight=1.)
         if lod==0:
             blade('Sepal',crown-.016*UP,angle,.001,.028,.009,1,g,
                   '407f38','97ba53',pitch=.15,tilt=.006,curve=.151)
     if lod<2:
         # Two tiny contiguous turns form the white centre in the reference.
-        n=10 if lod==0 else 6
+        n=10 if lod==0 else 7
         p=np.arange(n)/n*TAU
         ridge=point(np.sin(p),np.zeros_like(p),np.cos(p))
         hi=.0101*UP+.0005*UP*np.cos(2*p)[:,None]
         if lod==0:
-            bands=np.array([.002,.009,.0105,.008,.0077,.00431])[:,None,None]
-            lift=np.array([.001,.0042,.0087,.0105,.0086,.0043])[:,None,None]
+            bands=np.array([.003,.0105,.0116,.0103,.0087,.0031])[:,None,None]
+            lift=np.array([.0001,.0046,.0101,.0118,.0108,.0053])[:,None,None]
             points=crown+(bands*ridge[None,:,:]+lift*UP)@axis.T
             c=hue('a79fb2','fffaff',np.array([.13,.24,.62,.97,.59,.323])[:,None]+.024*np.cos(p))
             sheet('Ivory • outer cup',points,c,STIGMA,g,wrap=True,weight=1)
@@ -162,12 +167,19 @@ def star(lod,g):
                     n=np.tile(axis@UP,(n,1)),weight=1)
             v0=np.linspace(0,TAU*1.35,19)
             turns=point(np.sin(v0),0,np.cos(v0))
-            pts=(.0063-.00054*v0)[:,None]*turns+(.0088+.00021*v0)[:,None]*UP
-            rod('Ivory • white spiral',crown+pts@axis.T,.00169,'fdf7fc',STIGMA,4,g)
+            pts=(.00739-.000641*v0)[:,None]*turns+(.0091+.00034*v0)[:,None]*UP
+            rod('Ivory • white spiral',crown+pts@axis.T,.00189,'fffafd',STIGMA,4,g)
         else:
-            p=crown+(hi+.011*ridge)@axis.T
-            addmesh('Ivory • disk',p,[(0,j,j+1) for j in range(1,n-1)],'ebe8ec',STIGMA,g,
-                    n=np.tile(UP,(n,1)),weight=1)
+            # The shallow rose has a dark central well and a rolled rim, even
+            # on the second mesh where the whole flower is a few pixels wide.
+            p=crown+np.vstack((.006*UP,.0116*ridge+hi))@axis.T
+            q=crown+np.vstack((.001*UP,.0116*ridge+hi))@axis.T
+            addmesh('Ivory • throat',q,[(0,1+j,1+(j+1)%n) for j in range(n)],
+                    np.vstack((col('a294af'),hue('c3b7ce','efe7f3',.7+.24*np.sin(q[1:,0]*231.)))),
+                    STIGMA,g,n=norm(np.vstack((-UP,-UP+.73*ridge))@axis.T),weight=1)
+            c=np.vstack((col('b9adc6'),hue('e4ddec','fffaff',.71+.29*np.sin(p[1:,0]*231.))))
+            addmesh('Ivory • shallow well',p,[(0,1+j,1+(j+1)%n) for j in range(n)],c,STIGMA,g,
+                    n=norm(np.vstack((UP,UP-.21*ridge))@axis.T),weight=1)
     else:
         tip('Distant stem',crown,origin-v(.007,0,0),origin+v(.007,0,0),'337844',LAMINA,g,k=True)
         for j in (0,1):

@@ -71,7 +71,7 @@ def run(options):
         m='Matrix4x4.TRS(p,Quaternion.Euler(0,yaw,0),Vector3.one*size)'
         assert m in boughs
         (d/'Trees.cs').write_text(boughs.replace(m,'Ornaments.Pose(p,yaw,size)'),encoding='utf-8')
-        files=[d/'Planner.cs',d/'Trees.cs',src/'Descent.cs',src/'FourthGround.cs',src/'IFourthSoil.cs',Path(__file__).with_name('Sweep.cs')]
+        files=[src/'DetailBlend.cs',d/'Planner.cs',d/'Trees.cs',src/'Descent.cs',src/'FourthGround.cs',src/'IFourthSoil.cs',Path(__file__).with_name('Sweep.cs')]
         exe=d/'Sweep.exe'
         args=[runner,compiler,'/nologo','/nowarn:0436,0219,0169,0414,0649','/langversion:preview','/target:exe','/optimize+','/out:'+str(exe)]
         subprocess.run(args+['/reference:'+str(p) for p in refs]+files,check=True,env=env)

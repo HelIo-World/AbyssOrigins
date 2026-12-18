@@ -76,10 +76,20 @@ public sealed class LayerSky : IDisposable {
             bool visible=d<limit;
             if(root.gameObject.activeSelf!=visible)root.gameObject.SetActive(visible);
             if(!visible)return;
-            bool close=d<detail+(near.enabled?6:-6);
-            if(near.enabled!=close)near.enabled=close;
-            if(far.enabled==close)far.enabled=!close;
-            (close?near:far).SetPropertyBlock(state);
+            float t=Mathf.InverseLerp(detail-9,detail+9,d);
+            float mix=t>0&&t<1?Mathf.Clamp(Mathf.SmoothStep(0,1,t),.00025f,.99975f):0;
+            if(near.enabled!=(t<1))near.enabled=t<1;
+            if(far.enabled!=(t>0))far.enabled=t>0;
+            if(near.enabled){
+                state.SetFloat("_ReliefPair",-mix);
+                near.SetPropertyBlock(state);
+            }
+            if(far.enabled){
+                if(d>.89f*limit)mix=Mathf.Max(.00025f,Mathf.SmoothStep(1,0,Mathf.InverseLerp(.89f*limit,limit,d)));
+                state.SetFloat("_ReliefPair",mix);
+                far.SetPropertyBlock(state);
+            }
+            state.SetFloat("_ReliefPair",0);
             plume.SetPropertyBlock(state);
         }
     }
@@ -108,18 +118,24 @@ public sealed class LayerSky : IDisposable {
         else UnityEngine.Object.DestroyImmediate(shelf.root.gameObject);
     }
     static readonly int SourceCount=Shader.PropertyToID("_SkyPlumeCount");
-    const int PlumeLimit=16;
+    public const int PlumeLimit=16;
+    static readonly int Strengths=Shader.PropertyToID("_SkyWeights");
+    readonly float[] strengths=new float[PlumeLimit];
     static readonly int Sources=Shader.PropertyToID("_SkyPlumes");
     readonly Vector4[] plumes=new Vector4[PlumeLimit];
     int plumeCount,lastCount;
     // Offers are valid for one Tick. Pool fixed-size GPU slots so disappearances
     // at chunk boundaries never leave a stale impact suspended in the air.
-    public void Mist(Vector3 p,float radius) {
-        if(radius<=0 || plumeCount>=PlumeLimit)return;
+    public void Mist(Vector3 p,float radius,float strength=1) {
+        if(radius<=0||strength<=0||plumeCount>=PlumeLimit)return;
+        strengths[plumeCount]=Mathf.Clamp01(strength);
         plumes[plumeCount++]=new Vector4(p.x,p.y,p.z,radius);
     }
     void Flush() {
-        for(int k=plumeCount;k<lastCount;k++)plumes[k]=Vector4.zero;
+        for(int k=plumeCount;k<lastCount;k++){
+            plumes[k]=Vector4.zero;
+            strengths[k]=0;
+        }
         lastCount=plumeCount;
         plumeCount=0;
     }
@@ -144,7 +160,10 @@ public sealed class LayerSky : IDisposable {
         Show(mist,gate,Narrows);
         for(int j=0;j<banks.Length;j++)banks[j]?.Offer(eye,atmosphere);
         atmosphere.SetFloat(SourceCount,lastCount);
-        if(lastCount>0||cups>.0001f)atmosphere.SetVectorArray(Sources,plumes);
+        if(lastCount>0||cups>.0001f){
+            atmosphere.SetVectorArray(Sources,plumes);
+            atmosphere.SetFloatArray(Strengths,strengths);
+        }
         Show(wind,true,eye);
         Show(rain,cups>.0001f||lastCount>0,eye);
     }

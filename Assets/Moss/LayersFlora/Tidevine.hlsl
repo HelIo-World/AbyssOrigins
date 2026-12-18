@@ -128,18 +128,18 @@ Screen vineVertex(Hydrophyte a){
     o.local=a.p;
     o.pos=meadowClip(o.coord);
     o.norm=TransformObjectToWorldNormal(a.normal);
-    o.swatch=half4(SRGBToLinear(a.swatch.rgb),1.);
+    o.swatch=half4(SRGBToLinear(a.swatch.rgb),meshCoverage());
     o.tex=a.paint;
     o.ao=a.contact;
     return o;
 }
 #ifndef VINE_PROBE
-float4 catchLight(Hydrophyte a):SV_POSITION{
+DetailCaster catchLight(Hydrophyte a){
     UNITY_SETUP_INSTANCE_ID(a);
     replant(a);
     float3 p=TransformObjectToWorld(a.p);
     float3 N=TransformObjectToWorldNormal(a.normal);
-    return ApplyShadowClamping(TransformWorldToHClip(ApplyShadowBias(p,N,_LightDirection)));
+    return castDetail(ApplyShadowClamping(TransformWorldToHClip(ApplyShadowBias(p,N,_LightDirection))),meshCoverage());
 }
 #endif
 float4 inkAt(float2 uv){return SAMPLE_TEXTURE2D(_Bristles,sampler_Bristles,uv);}
@@ -172,9 +172,26 @@ float3 wetward(Screen i,float3 v,float3 L,float shade,int kind){
     // orbits. Hold the brightest highlights for the moving animals.
     float basin=1.-smoothstep(3.31,5.64,length((uv-float2(0,8.42))*float2(1.,1.13)));
     base=lerp(base*float3(.801,.878,.931),base*float3(.336,.62,.777),basin);
+    if(i.tex.w< -4.5){
+        // A broken band of reflected bark right beneath the clutch, then
+        // a shallower turquoise rim toward the viewer. No second camera.
+        float2 drift=uv+delta*.319;
+        float mouth=12.45-.088*drift.x*drift.x+.173*sin(drift.x*1.54);
+        float shore=mouth-drift.y;
+        float tangle=inkAt(float2(.231,.561)*drift+.176*fold.rg).g;
+        float band=smoothstep(.18,1.78,shore+.339*delta.x);
+        float glint=1.-smoothstep(.0,.068+fwidth(shore),abs(shore-.296+.149*tangle));
+        float reflectionStrength=1.-smoothstep(.12,3.89,shore+1.22*delta.x+.672*fold.z);
+        float3 bank=lerp(float3(.036,.087,.091),float3(.127,.254,.173),tangle);
+        base=lerp(base,bank,(.601+.232*fresnel)*reflectionStrength);
+        base*=.738+.19*band+.101*fleck.b;
+        base+=float3(.116,.24,.181)*glint*smoothstep(.24,.58,fold.y);
+        base+=float3(.021,.051,.037)*edge*(.62+.371*tangle)*band;
+    }
     return base+float3(.022,.061,.057)*edge*(.38+.61*sun)+.275*skims;
 }
-half4 vinePaint(Screen i):SV_Target{
+half4 vinePaint(Screen i,out uint mask:SV_Coverage):SV_Target{
+    mask=detailCoverage(i.swatch.a,i.pos.xy);
     float3 p=i.coord;
     waterLimit(p);
     int k=(int)round(i.tex.z);
@@ -271,10 +288,31 @@ half4 vinePaint(Screen i):SV_Target{
                 c*=.674+.585*ridged+.182*fine.a-.188*scar;
                 c=lerp(c,c*float3(.702,1.272,.421),trace);
                 extra+=float3(.041,.075,.076)*(fresnel*.286+.72*pow(saturate(dot(N,H)),27.))*s*(.73+.497*crest);
+                if(i.tex.w< -4.5 && i.tex.w> -5.5){
+                    // Wet growth rings running along the torn bank. The
+                    // diffuse occlusion and the glint follow the same fibres.
+                    float2 grain=i.tex.xy*float2(1.071,6.719);
+                    grain.y+=.201*broad.g+.112*fine.a+.126*sin(13.*i.tex.x);
+                    float4 mark=inkAt(grain);
+                    float4 chip=inkAt(grain*float2(2.3,4.7)+.12*mark.xz);
+                    float cut=smoothstep(.43,.753,.712*mark.g+.288*chip.a);
+                    float engraved=1.-smoothstep(.009,.097,abs(mark.b+.211*chip.r-.539));
+                    float aa=1.-smoothstep(.091,.56,length(fwidth(grain)));
+                    float wet=1.-smoothstep(-.273,.456,q.y+.18*(broad.r-.5));
+                    float mossLine=smoothstep(.71,1.026,i.tex.y+.213*(mark.r-.5));
+                    c=lerp(c,float3(.101,.146,.053),mossLine*.792);
+                    c*=.766+.441*cut+aa*(.234*chip.y-.179*engraved)-wet*.141;
+                    extra+=float3(.038,.083,.093)*wet*(.18+.39*mark.r+.42*fresnel);
+                    extra+=float3(.027,.026,.024)*aa*cut*engraved;
+                }
             }
         }else if(k==147){
             float rim=saturate(i.tex.y);
-            c*=.812+.271*rim;
+            float rib=smoothstep(.211,.967,abs(i.tex.x));
+            float keratin=smoothstep(.41,.927,rim);
+            c*=.731+.261*rim+.341*rib;
+            extra+=float3(.066,.027,.019)*keratin*rim;
+            extra*=.663+.337*s;
             extra+=float3(.077,.046,.037)*fresnel;
             extra+=float3(.199,.194,.192)*pow(saturate(dot(N,H)),37.);
         }else if(k==143){

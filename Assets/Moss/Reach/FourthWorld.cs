@@ -16,6 +16,9 @@ public sealed class FourthWorld : IDisposable {
     readonly CameraClearFlags flags;
     readonly float far;
     readonly bool spring,shafts,green;
+    readonly Vector3 home;
+    readonly OrbitBackdrop surround;
+    bool joined;
     readonly LayerSky sky;
     readonly FaultWall walls;
     readonly Hollow hollow;
@@ -45,6 +48,10 @@ public sealed class FourthWorld : IDisposable {
         if(brook&&brook.reflected?.Length>0&&brook.reflected[0])
             garden=brook.reflected[0].transform.root.gameObject;
         green=garden&&garden.activeSelf;
+        if(green){
+            home=garden.transform.position;
+            surround=garden.GetComponentInChildren<OrbitBackdrop>(true);
+        }
         root=new GameObject("Fourth Layer • 6920 – 12020 m"){hideFlags=HideFlags.DontSave};
         try{
             if(shafts)canopy.enabled=false;
@@ -103,6 +110,27 @@ public sealed class FourthWorld : IDisposable {
         Shader.SetGlobalVector("_ReachHalo",spot);
         Shader.SetGlobalVector("_ReachHue",hue);
     }
+    // Move the actual Dawn scene root, including its GPU plants, water and
+    // reflection pass. The outer test panorama is replaced by real cliffs.
+    void Headwater(bool on){
+        if(!green||!garden||joined==on)return;
+        joined=on;
+        if(!on){
+            if(shafts&&canopy)canopy.enabled=false;
+            if(spring&&brook)brook.enabled=false;
+            garden.SetActive(false);
+        }
+        Vector3 shift=on?new Vector3(BrookField.X,0,0):Vector3.zero;
+        garden.transform.position=home+shift;
+        if(brook)brook.origin=shift;
+        Shader.SetGlobalVector("_BrookOffset",new Vector4(shift.x,0,0,on?1:0));
+        if(surround)surround.Show(!on);
+        if(on){
+            garden.SetActive(true);
+            if(spring&&brook)brook.enabled=true;
+            if(shafts&&canopy)canopy.enabled=true;
+        }
+    }
     public void BeforeOrbit(Vector3 feet,float time){
         ground.Follow(feet);
         // Install the sight mesh before the very first camera sweep.
@@ -111,6 +139,7 @@ public sealed class FourthWorld : IDisposable {
     public void View(Vector3 feet,float time){
         if(disposed||!lens)return;
         float s=ground.Station;
+        Headwater(Abs(s-Field)<(joined?191:169));
         float cave=Near(s,Cave,92,152);
         Daylight(s,feet.y,time,cave);
         Vector4 fog=Weather(s,feet.y,cave);
@@ -132,6 +161,7 @@ public sealed class FourthWorld : IDisposable {
     public void Dispose(){
         if(disposed)return;
         disposed=true;
+        Headwater(false);
         terraces?.Dispose();
         wayside?.Dispose();
         Fauna?.Dispose();

@@ -5,6 +5,7 @@ Shader "Moss/Fourth/Rainwood" {
    HLSLINCLUDE
    #include "Assets/Moss/Studio.hlsl"
    #include "Assets/Moss/ReachLight.hlsl"
+   #include "../DetailInstance.hlsl"
    TEXTURE2D(_Bristles); SAMPLER(sampler_Bristles);
    #include "Rainwood.hlsl"
    ENDHLSL
@@ -26,7 +27,7 @@ Shader "Moss/Fourth/Rainwood" {
      HLSLPROGRAM
      #pragma target 4.5
      #pragma vertex pineVertex
-     #pragma fragment onlyDepth
+     #pragma fragment detailDepth
      #pragma multi_compile_instancing
      ENDHLSL
    }
@@ -37,7 +38,7 @@ Shader "Moss/Fourth/Rainwood" {
      HLSLPROGRAM
      #pragma target 4.5
      #pragma vertex pineVertex
-     #pragma fragment flatNormal
+     #pragma fragment detailNormal
      #pragma multi_compile_instancing
      ENDHLSL
    }

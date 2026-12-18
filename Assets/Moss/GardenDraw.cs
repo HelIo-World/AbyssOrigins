@@ -166,9 +166,10 @@ public sealed class GardenDraw : ScriptableRendererFeature{
                 if(field.Ready)b.UseBuffer(field.cells,AccessFlags.Read);
 #endif
                 var fs=frustum;
-                GeometryUtility.CalculateFrustumPlanes(camera,fs);
+                var offset=well?well.origin:Vector3.zero;
+                GeometryUtility.CalculateFrustumPlanes(camera.projectionMatrix*camera.worldToCameraMatrix*Matrix4x4.Translate(offset),fs);
                 for(int i=0;i<6;i++)d.planes[i]=new Vector4(fs[i].normal.x,fs[i].normal.y,fs[i].normal.z,fs[i].distance);
-                var p=camera.transform.position;
+                var p=camera.transform.position-offset;
                 float lens=bank.detail*Mathf.Clamp(.38386f/Mathf.Tan(.5f*camera.fieldOfView*Mathf.Deg2Rad),.5f,2.6f);
                 d.camera=new Vector4(p.x,p.y,p.z,lens);
 #if UNITY_EDITOR

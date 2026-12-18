@@ -8,7 +8,7 @@ float _ProbeSun;
 TEXTURE2D(_Low);
 SAMPLER(sampler_Low);
 float2 dappled(float3 p){
-    float2 t=(p.xz+float2(18.,12.45))/36.;
+    float2 t=(brookLocal(p).xz+float2(18.,12.45))/36.;
     float2 k=SAMPLE_TEXTURE2D(_Low,sampler_Low,t).rg;
     return k*_GardenDawn.w*step(max(abs(t.x-.5),abs(t.y-.5)),.498);
 }

@@ -18,7 +18,7 @@ try {
             '/reference:Library/ScriptAssemblies/Assembly-CSharp-Editor.dll',
             "/reference:$unity/UnityEditor.CoreModule.dll",
             "/reference:$unity/UnityEngine.JSONSerializeModule.dll")
-    & $mono $csc @flags "$src/Reach/Ornaments.cs" "$src/LayersFlora/Editor/FrostLayout.cs" "$src/LayersFlora/Editor/LayersFloraBuild.cs" "$src/LayersFlora/Editor/FrostLook.cs" "$src/LayersFlora/FrostGlen.cs" "$src/LayersFlora/FourthPlants.cs" "$src/LayersFlora/LayersFlora.cs" "$src/LayersFlora/Kazura.cs" "$src/LayersFlora/FourthBeds.cs" "$src/LayersFlora/Windward.cs" "$src/LayersFlora/FourthFlight.cs"
+    & $mono $csc @flags "$src/Reach/Ornaments.cs" "$src/LayersFlora/Editor/FrostLayout.cs" "$src/LayersFlora/Editor/LayersFloraBuild.cs" "$src/LayersFlora/Editor/FrostLook.cs" "Assets/Moss/Reach/DetailBlend.cs" "$src/LayersFlora/FrostGlen.cs" "$src/LayersFlora/FourthPlants.cs" "$src/LayersFlora/LayersFlora.cs" "$src/LayersFlora/Kazura.cs" "$src/LayersFlora/FourthBeds.cs" "$src/LayersFlora/Windward.cs" "$src/LayersFlora/FourthFlight.cs"
     if($LASTEXITCODE){throw 'Unable to compile trim probe'}
 } finally {
     $env:MONO_PATH=$previous

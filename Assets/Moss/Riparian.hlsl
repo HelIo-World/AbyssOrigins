@@ -12,6 +12,7 @@ float4 currentAt(float2 p,float level){
     return float4((sheet.xy-.5)*2.044,(sheet.z-.121)*.72,(sheet.w-.416)*1.259);
 }
 float3 drenched(float3 c,float3 p,float3 N,float3 V,float3 L,float shadow){
+    p=brookLocal(p);
     if(p.y>1.14||chartMargin(p.xz)<.08)return c;
     float4 river=currentAt(p.xz,.39);
     // The chart stores distance to the visible shore. No wet rim on high ridges.

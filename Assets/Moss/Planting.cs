@@ -34,13 +34,26 @@ public sealed partial class Planting : MonoBehaviour{
         public readonly MaterialPropertyBlock[] properties=new MaterialPropertyBlock[3];
         public GraphicsBuffer args;
         public readonly int count;
-        public Pool(Bed spec){
+        public Pool(Bed spec,bool basin=false){
             this.spec=spec;
             var list=spec.swath.GetData<Seed>();
             count=list.Length;
             if(count>=0x1000000)throw new InvalidOperationException("Bed exceeds 24-bit index");
             seeds=new GraphicsBuffer(GraphicsBuffer.Target.Structured,count,48){name="Plants/"+spec.title};
-            seeds.SetData(list);
+            if(basin&&spec.group<=1){
+                // The original seeds belong to the uncut hillside. Re-seat
+                // their roots once, before culling and both reflection passes.
+                var seated=new Unity.Collections.NativeArray<Seed>(list,Unity.Collections.Allocator.TempJob);
+                try{
+                    for(int i=0;i<count;i++){
+                        var seed=seated[i];
+                        if(seed.position.x>=-12.16f)continue;
+                        BrookField.SeatGrass(ref seed.position,ref seed.normal);
+                        seated[i]=seed;
+                    }
+                    seeds.SetData(seated);
+                }finally{seated.Dispose();}
+            }else seeds.SetData(list);
             uint[] commands=new uint[15];
             for(int i=0;i<3;i++){
                 visible[i]=new GraphicsBuffer(GraphicsBuffer.Target.Append,count,4){name=spec.title+"/"+i};
@@ -70,7 +83,7 @@ public sealed partial class Planting : MonoBehaviour{
         if(beds==null||groups.Count>0)return;
         foreach(Bed bed in beds){
             if(bed==null||bed.meshes==null||bed.meshes.Length!=3||!bed.swath||!bed.meshes[0]||!bed.meshes[1]||!bed.meshes[2])continue;
-            groups.Add(new Pool(bed));
+            groups.Add(new Pool(bed,Mathf.Abs(transform.position.x-BrookField.X)<.01f));
         }
     }
     public void Release(){

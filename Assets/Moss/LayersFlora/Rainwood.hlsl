@@ -63,7 +63,7 @@ WetDeck pineVertex(RainWood a){
     o.pos=meadowClip(p);
     o.norm=TransformObjectToWorldNormal(a.n);
     o.local=a.p;
-    o.swatch=half4(SRGBToLinear(a.swatch.rgb),1.);
+    o.swatch=half4(SRGBToLinear(a.swatch.rgb),meshCoverage());
     o.tex=a.brush;
     if(abs(a.brush.z-110.)<.31)o.tex.w=toWater;
     o.ao=a.contact;
@@ -97,7 +97,8 @@ float breakers(float3 p,float4 centre,float2 brush,float tick,bool leaf){
     float halo=.37+.63*smoothstep(.03,.84,brush.x+.27*curl);
     return end*(.768*spray+.47*spill*fleck+.476*wave*edge*halo);
 }
-half4 rainwoodFragment(WetDeck f):SV_Target {
+half4 rainwoodFragment(WetDeck f,out uint mask:SV_Coverage):SV_Target{
+    mask=detailCoverage(f.body.swatch.a,f.body.pos.xy);
     Screen i=f.body;
     waterLimit(i.coord);
     float3 p=i.coord;

@@ -10,7 +10,9 @@ SubShader {
  HLSLINCLUDE
  #include "Weather.hlsl"
  #include "../Studio.hlsl"
-#include "Pulse.hlsl"
+ #include "../DetailCoverage.hlsl"
+ #include "Pulse.hlsl"
+float _ReliefPair;
 TEXTURE2D(_Bristles); SAMPLER(sampler_Bristles);
 float4 pigments(float2 q,float mip){
     return SAMPLE_TEXTURE2D_LOD(_Bristles,sampler_Bristles,q,mip);
@@ -25,10 +27,16 @@ Source shiftRock(Source a){
         float phase=uv.y*16.11-5.98*t;
         float dx=.123*sin(.754*phase+uv.x)-.069*sin(.411*phase);
         float dz=.169*cos(.51*phase+uv.x*7.77+j*19.9)+.091*sin(phase+2.1*uv.x);
-        a.xyz.xz+=arc*float2(dx,dz);
+        // Thin sheets bend together rather than turning into corkscrews.
+        float side=sin(phase*.83+8.6*j)*.108;
+        a.xyz.xz+=arc*lerp(float2(dx,dz),float2(side,.91*dx),saturate(j));
     }else if(abs(a.tex.z-190.)<.25){
         float w=sin(a.xyz.x*3.+1.23*a.xyz.z-4.963*t);
-        a.xyz.y+=(.092*w+.057*cos(t*2.813+a.xyz.z*6.))*saturate(1.8-uv.y);
+        float flutter=sin(9.8*t+a.xyz.z*7.1+a.tex.w*5.8);
+        float lift=smoothstep(.053,.324,a.xyz.y);
+        a.xyz.y+=(.071*w+.053*cos(t*2.813+a.xyz.z*6.))*saturate(1.8-uv.y)
+                  +(.154*w+.139*flutter)*lift;
+        a.xyz.xz+=float2(w,flutter)*(.081*lift);
     }else if(abs(a.tex.z-189.)<.25&&a.tex.w<1.){
         a.xyz.y+=.18*brinePulse(t,a.tex.w)*exp2(-dot(uv,uv)*3.);
     }
@@ -101,20 +109,29 @@ float3 falling(Screen i,float lit,float mip){
     float v=i.tex.y;
     float u=i.tex.x;
     float fillet=i.tex.w;
-    float lane=u*(.54-.293*fillet)+.922*fillet;
-    float4 roll=silkLevel(float2(lane*.669,.491*v-.184*t),mip);
-    float4 runs=silkLevel(float2(lane+.023*roll.x,.557*v-.209*t),mip);
-    float4 spray=silkLevel(float2(2.61*lane+.037*runs.y,1.34*v-.488*t),mip+.74);
-    float lace=smoothstep(.384,.777,.561*runs.y+.237*roll.r+.202*spray.a);
-    float light=smoothstep(.161,.83,.594*roll.r+.174*runs.r+.232*spray.g);
-    float rim=smoothstep(.51,1.,abs(u));
-    float white=saturate(.043+.67*lace+.153*light+.113*spray.b+.143*rim+.06*fillet);
-    float3 glass=lerp(i.swatch.rgb*.817,float3(.061,.302,.216),.46+.161*fillet);
-    float3 crest=float3(.803,.934,.632);
-    float stream=smoothstep(.457,.812,runs.y*.437+spray.g*.428+roll.y*.135);
-    float3 p=lerp(glass,crest,white);
-    p+=float3(.163,.227,.151)*stream;
-    p=lerp(p,float3(.779,.878,.554),.49*smoothstep(.851,1.,v));
+    // v is travel time, not height. Advect the folds, gaps and fine spray
+    // together, with the thinnest outer runs faster and generally lighter.
+    float clock=v-t*(.354+.038*fillet);
+    float lane=u*lerp(.413,.092,fillet)+1.71*fillet;
+    float4 roll=silkLevel(float2(.313*lane,clock*.235),mip+.69);
+    float warp=.046*(roll.g-.5)+.014*sin(6.7*clock+u*4.2);
+    float4 runs=silkLevel(float2(lane+warp,.739*clock),mip+.39);
+    float4 spray=silkLevel(float2(1.81*lane+.027*runs.y,1.687*clock),mip+1.21);
+    float4 veilBreak=pigments(float2(1.17*lane+warp,clock*2.714),mip+.81);
+    float wide=.31*roll.b+.26*runs.r+.23*runs.a+.2*veilBreak.g;
+    float veil=smoothstep(.38,.685,wide);
+    float rim=smoothstep(.71,1.,abs(u));
+    float split=smoothstep(.43,.689,.577*runs.y+.27*spray.a+.153*roll.g);
+    float edge=1.-smoothstep(.037,.097,abs(wide-.593));
+    float mist=smoothstep(.714,1.,v+.065*spray.b);
+    float contact=1.-smoothstep(.12,.55+.914*veilBreak.b,i.local.y);
+    float3 glass=lerp(float3(.027,.185,.183),i.swatch.rgb*.534,.264+.581*veil);
+    float3 foam=lerp(float3(.32,.62,.543),float3(.843,.949,.773),veil);
+    float white=saturate(.058+split*(.22+.547*veil)+.092*spray.g+.183*rim+.253*fillet);
+    float3 p=lerp(glass,foam,white);
+    p+=float3(.119,.173,.134)*edge*(.33+.67*split);
+    p=lerp(p,float3(.651,.826,.653),mist*(.25+.451*runs.g));
+    p=lerp(p,float3(.814,.959,.773),contact*(.69+.308*spray.g));
     return p*(.838+.162*lit);
 }
 float3 froth(Screen i,float mip){
@@ -144,9 +161,24 @@ float3 liquid(Screen i,float3 V,float3 L,float lit,int id,float mip){
     float3 col=dye*(.723+.329*lit+.327*r.r)+under*(.241+.214*p.r+hot);
     col=lerp(col,shine,.128+.363*bank);
     col+=float3(.314,.386,.218)*(foam+.746*glint);
+    if(id==187){
+        // Roots of the five chutes, in local pool space. Short broken
+        // foam lines spread from the impact, leaving open water between.
+        float2 delta=i.local.xz+float2(1.04,3.77);
+        float mainDist=length(delta*float2(.69,1.17))-2.21;
+        float secondary=length(float2(abs(i.local.x-.15)-5.95,i.local.z+3.67))-.72;
+        float spread=min(mainDist,secondary)+.64*(p.g-.5)+.29*r.r;
+        float wash=1.-smoothstep(.17,2.49,spread);
+        float surge=cos(9.83*spread-4.97*t+1.871*p.b);
+        float crest=smoothstep(.56,.98,.58*surge+.65*r.b);
+        float bubbles=smoothstep(.38,.72,.58*r.r+.42*r.b);
+        float froth=wash*(.124+.493*crest+.364*bubbles*wash);
+        col=lerp(col,float3(.672,.874,.634),froth);
+    }
     return col;
 }
-half4 paint(Screen i):SV_Target{
+half4 paint(Screen i,out uint mask:SV_Coverage):SV_Target{
+    mask=detailCoverage(_ReliefPair,i.pos.xy);
     waterLimit(i.coord);
     float3 V=gladeView(i.coord);
     float3 N=SafeNormalize(i.norm);
@@ -168,6 +200,19 @@ half4 paint(Screen i):SV_Target{
     else rgb=strata(i,N,V,L,lit,id,mip);
     return half4(min(1.12,reachAir(rgb,i.coord)),1.);
 }
+half rockDepth(Screen i,out uint mask:SV_Coverage):SV_Target{
+    mask=detailCoverage(_ReliefPair,i.pos.xy);
+    return onlyDepth(i);
+}
+half4 rockNormal(Screen i,out uint mask:SV_Coverage):SV_Target{
+    mask=detailCoverage(_ReliefPair,i.pos.xy);
+    return flatNormal(i);
+}
+half4 rockShade(float4 pos:SV_POSITION,out uint mask:SV_Coverage):SV_Target{
+    // Only the near shelf casts a shadow. Fade its texels before releasing it.
+    mask=detailCoverage(_ReliefPair,pos.xy);
+    return 0;
+}
  ENDHLSL
  Pass {
     Name "Vitreous fault"
@@ -188,7 +233,7 @@ half4 paint(Screen i):SV_Target{
     HLSLPROGRAM
     #pragma target 4.5
     #pragma vertex shape
-    #pragma fragment onlyDepth
+    #pragma fragment rockDepth
     ENDHLSL
  }
  Pass {
@@ -198,7 +243,7 @@ half4 paint(Screen i):SV_Target{
     HLSLPROGRAM
     #pragma target 4.5
     #pragma vertex shape
-    #pragma fragment flatNormal
+    #pragma fragment rockNormal
     ENDHLSL
  }
  Pass {
@@ -208,7 +253,7 @@ half4 paint(Screen i):SV_Target{
     HLSLPROGRAM
     #pragma target 4.5
     #pragma vertex stoneShadow
-    #pragma fragment nullColor
+    #pragma fragment rockShade
     ENDHLSL
  }
 }

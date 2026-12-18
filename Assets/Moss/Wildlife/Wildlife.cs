@@ -46,6 +46,7 @@ public sealed partial class Wildlife : IDisposable {
         public float bank;
         public Vector4 cycle,scent;
         internal Vector3 dodge;
+        internal bool inBrook;
         internal float alert,previous,phase,compass,patrol;
     }
     public int Count {get;private set;}
@@ -297,6 +298,7 @@ public sealed partial class Wildlife : IDisposable {
             Blossom(42521,Surface(Field+6,4.46f),3);
         }
         if(Abs(7280-tile*Step)<60)Blossom(42601,Surface(7283,-3.97f),3+shoal.Pick(6,2));
+        if(Field>=from&&Field<=to)Brook(BrookField.X);
         if(Ford>=from&&Ford<=to){
             var lake=Square(Ford,0,-.004f);
             var guide=Quaternion.AngleAxis(shoal.R(41,-18,18),Vector3.up)*Along(Ford);
@@ -314,11 +316,13 @@ public sealed partial class Wildlife : IDisposable {
         }
         SkyLanes(tile);
     }
-    void Brook(){
+    void Brook(float shift=0){
+        int first=Count;
         var key=new DrawLot(19002);
         // The spring bends and surface in Art/Basin.py. Stay in the free
         // water between the stepping stones, away from the actor's marks.
-        Shoal(19002,Demon,new Vector3(2.822f,.006f,1.13f),Vector3.forward,1.42f,.476f,2+key.Pick(24,2),.571f,.641f);
-        Shoal(19022,Demon,new Vector3(-1.91f,.054f,7.778f),Vector3.forward,1.02f,.535f,2+key.Pick(44,2),.46f,-.614f);
+        Shoal(19002,Demon,new Vector3(shift+2.822f,.006f,1.13f),Vector3.forward,1.42f,.476f,2+key.Pick(24,2),.571f,.641f);
+        Shoal(19022,Demon,new Vector3(shift-1.91f,.054f,7.778f),Vector3.forward,1.02f,.535f,2+key.Pick(44,2),.46f,-.614f);
+        for(int i=first;i<Count;i++)live[i].inBrook=true;
     }
 }

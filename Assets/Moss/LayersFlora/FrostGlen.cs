@@ -34,7 +34,7 @@ public sealed class FrostGlen {
         public float radius;
     }
     struct Candidate {
-        public int item;
+        public int item,model,index;
         public float d,priority;
     }
     readonly Section[] bands;
@@ -42,6 +42,12 @@ public sealed class FrostGlen {
     readonly int[] active=new int[Roles*2];
     readonly int[] faces;
     readonly bool[] near;
+    readonly DetailBlend[] phases;
+    readonly float[][] coverage=new float[Roles*2][];
+    MaterialPropertyBlock pair;
+    int frame;
+    public int Blends{get;private set;}
+    public int Instant{get;private set;}
     readonly Candidate[] candidates=new Candidate[Capacity];
     readonly Matrix4x4[][] transforms;
     public int Triangles {get;private set;}
@@ -66,7 +72,7 @@ public sealed class FrostGlen {
             nb++;nm+=count;r.BaseStream.Seek(41*count,SeekOrigin.Current);
         }
         r.BaseStream.Position=4;
-        marks=new Mark[nm];bands=new Section[nb];near=new bool[nm];
+        marks=new Mark[nm];bands=new Section[nb];near=new bool[nm];phases=new DetailBlend[nm];
         int k=0;
         for(int i=0;i<nb;i++){
             r.ReadUInt16();int count=r.ReadUInt16();
@@ -83,7 +89,10 @@ public sealed class FrostGlen {
             s.radius=(high-low).magnitude*.5f+2.6f;
         }
         transforms=new Matrix4x4[Roles*2][];
-        for(int i=0;i<Roles*2;i++)transforms[i]=new Matrix4x4[Capacity];
+        for(int i=0;i<Roles*2;i++){
+            transforms[i]=new Matrix4x4[Capacity];
+            coverage[i]=new float[Capacity];
+        }
     }
     static bool Seen(Plane[] planes,Vector3 p,float radius){
         if(planes==null)return true;
@@ -93,7 +102,8 @@ public sealed class FrostGlen {
     }
     // Prioritise the largest nearby silhouettes. Retain the previous LOD
     // over a short overlap. GPU work and instanced draw calls stay capped.
-    public void Cull(Vector3 eye,Plane[] planes){
+    public void Cull(Vector3 eye,Plane[] planes,float time=0){
+        frame++;Blends=Instant=0;
         Array.Clear(active,0,active.Length);
         int queued=0;
         Triangles=Draws=Count=0;
@@ -130,6 +140,7 @@ public sealed class FrostGlen {
         }
         for(int i=0;i<n;i++){
             ref Candidate candidate=ref candidates[i];
+            candidate.model=-1;
             int k=candidate.item;
             ref readonly Mark m=ref marks[k];
             int a=m.kind*2;
@@ -148,17 +159,42 @@ public sealed class FrostGlen {
             if(active[a]==0)Draws++;
             Triangles+=faces[a];
             Count++;
+            candidate.model=a;
+            candidate.index=active[a];
             transforms[a][active[a]++]=m.Pose();
         }
+        // Allocate overlaps after reserving the complete set of visible
+        // silhouettes. The six-draw ceiling also applies during handover.
+        for(int i=0;i<n;i++){
+            ref Candidate c=ref candidates[i];
+            int band=c.model;
+            if(band<0)continue;
+            ref DetailBlend phase=ref phases[c.item];
+            int kind=band/2;
+            float mixed=phase.Select(band,frame,time,out int other,.31f);
+            if(mixed!=0){
+                if((active[other]!=0||Draws<6)&&Triangles+faces[other]<=Budget){
+                    if(active[other]==0)Draws++;
+                    Triangles+=faces[other];
+                    coverage[other][active[other]]=-mixed;
+                    transforms[other][active[other]++]=transforms[band][c.index];
+                    Blends++;
+                }else{phase.Settle(band);mixed=0;Instant++;}
+            }
+            coverage[band][c.index]=mixed!=0?mixed:DetailBlend.Fringe(c.d,kind<3?39:kind<6?54:17);
+        }
     }
-    public void Draw(ref RenderParams draw,Vector3 eye,Plane[] planes){
-        Cull(eye,planes);
+    public void Draw(ref RenderParams draw,Vector3 eye,Plane[] planes,float time){
+        Cull(eye,planes,time);
         if(Count==0)return;
         var p=draw;
         p.material=book.rimePaint;
-        p.matProps=null;
+        pair??=new MaterialPropertyBlock();
+        p.matProps=pair;
         p.shadowCastingMode=ShadowCastingMode.Off;
-        for(int i=0;i<active.Length;i++)
-            if(active[i]>0)Graphics.RenderMeshInstanced(in p,book.rime[i],0,transforms[i],active[i]);
+        for(int i=0;i<active.Length;i++)if(active[i]>0){
+            pair.SetFloatArray(DetailBlend.Property,coverage[i]);
+            Graphics.RenderMeshInstanced(in p,book.rime[i],0,transforms[i],active[i]);
+        }
     }
 }

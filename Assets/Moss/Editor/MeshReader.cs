@@ -72,6 +72,8 @@ public sealed class MeshReader : ScriptedImporter {
             new VertexAttributeDescriptor(VertexAttribute.TexCoord0,VertexAttributeFormat.Float16,4),
             new VertexAttributeDescriptor(VertexAttribute.TexCoord1,VertexAttributeFormat.Float16,2)};
         bool traveler=obj.name.StartsWith("Traveler",StringComparison.Ordinal);
+        bool vale=obj.name=="Vale";
+        if(vale)format.Add(new VertexAttributeDescriptor(VertexAttribute.TexCoord2,VertexAttributeFormat.Float16,2,1));
         if(traveler)format.Add(new VertexAttributeDescriptor(VertexAttribute.TexCoord2,VertexAttributeFormat.SNorm8,4,1));
         if(traveler){
             format.Add(new VertexAttributeDescriptor(VertexAttribute.TexCoord3,VertexAttributeFormat.UNorm8,4,2));
@@ -82,6 +84,13 @@ public sealed class MeshReader : ScriptedImporter {
         dst.SetIndexBufferParams(t*3,IndexFormat.UInt32);
         var raw=b.ReadBytes(v*stride);
         dst.GetVertexData<byte>().CopyFrom(raw);
+        if(vale){
+            const string fit="Assets/Moss/Models/CreekFit.bytes";
+            ctx.DependsOnSourceAsset(fit);
+            byte[] offset=File.ReadAllBytes(fit);
+            if(offset.Length!=v*4)throw new InvalidDataException("Rebake the saddle with Art/Reach/CreekBank.py");
+            dst.GetVertexData<byte>(1).CopyFrom(offset);
+        }
         if(traveler)dst.GetVertexData<byte>(1).CopyFrom(Groom(raw,v));
         if(traveler)dst.GetVertexData<byte>(2).CopyFrom(Binding(ctx,raw,v));
         dst.GetIndexData<byte>().CopyFrom(b.ReadBytes(t*12));

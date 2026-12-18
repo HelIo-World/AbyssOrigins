@@ -32,6 +32,70 @@ public sealed partial class ExpeditionActor {
             frame=new Reading[count+1];
             for(int n=0;n<=count;n++)frame[n]=new Reading(b);
         }
+        // Filter around the loop seam once, never on the planted feet.
+        // A game stride is faster than the authored take. Catch the weight
+        // on the pelvis and let the spine absorb it on the way to the eyes.
+        public void Balance(bool running){
+            int n=frame.Length-1;
+            var source=(Reading[])frame.Clone();
+            Vector3 centre=default;
+            for(int i=0;i<n;i++)centre+=source[i].offset/n;
+            // Reduce lean in the travel plane, independently of shoulder
+            // counter-rotation. With forward pitch, damping local roll alone
+            // still sweeps the helmet across the screen on every step.
+            Quaternion Upright(Quaternion q,float turn,float bank){
+                var up=q*Vector3.up;
+                var flat=Quaternion.AngleAxis((turn-1)*DeltaAngle(0,q.eulerAngles.y),Vector3.up)*q;
+                var v=flat*Vector3.up;
+                float correct=Atan2(v.x,v.y)-bank*Atan2(up.x,up.y);
+                return Quaternion.AngleAxis(correct*Rad2Deg,Vector3.forward)*flat;
+            }
+            for(int i=0;i<n;i++){
+                // Symmetric raised cosine in phase space, independent of FPS.
+                var rot=new Quaternion[13];
+                Vector3 offset=default;
+                for(int j=1;j<=12;j++){
+                    float span=j<=4?.161f:.082f;
+                    int radius=Max(1,RoundToInt(n*span));
+                    // Let the forearm and wrist follow the upper arm.
+                    float lag=j<=4?0:Max(0,(j-5)%4-1)*.012f;
+                    int mid=i-RoundToInt(lag*n);
+                    var refQ=source[i].rotation[j];
+                    Vector4 sum=default;
+                    for(int k=1-radius;k<radius;k++){
+                        var sample=source[(mid+k+n)%n];
+                        float w=(1+Cos(k*PI/radius))/(2*radius);
+                        if(j==1)offset+=w*sample.offset;
+                        var q=sample.rotation[j];
+                        if(Quaternion.Dot(refQ,q)<0)w=-w;
+                        sum+=w*new Vector4(q.x,q.y,q.z,q.w);
+                    }
+                    rot[j]=new Quaternion(sum.x,sum.y,sum.z,sum.w).normalized;
+                }
+                Vector3 amplitude=running?new Vector3(.44f,.79f,.84f):new Vector3(.54f,.90f,.93f);
+                frame[i].offset=centre+Vector3.Scale(offset-centre,amplitude);
+                // Begin accepting weight before heel strike instead of
+                // waiting for the ankle limit to force a one-frame dip.
+                float catchWeight=.5f+.5f*Cos(4*PI*i/n+.36f);
+                frame[i].offset.y-=(running?.0037f:.0056f)*catchWeight*catchWeight*catchWeight;
+                var pelvis=rot[1];
+                var chest=pelvis*rot[2];
+                var neck=chest*rot[3];
+                var head=neck*rot[4];
+                var p=Upright(pelvis,.91f,.69f);
+                var c=Upright(chest,running?.71f:.80f,running?.22f:.36f);
+                var b=Upright(neck,.57f,.31f);
+                var h=Upright(head,.39f,.26f);
+                rot[1]=p;
+                rot[2]=Quaternion.Inverse(p)*c;
+                rot[3]=Quaternion.Inverse(c)*b;
+                rot[4]=Quaternion.Inverse(b)*h;
+                frame[i].rotation=rot;
+            }
+            // The last boot sample is the end of its flight, not the start.
+            frame[n].rotation=frame[0].rotation;
+            frame[n].offset=frame[0].offset;
+        }
         public Cursor Read(float u){
             float q=Clamp01(u)*(frame.Length-1);
             int i=Min((int)q,frame.Length-2);
@@ -58,21 +122,28 @@ public sealed partial class ExpeditionActor {
     float pivotStep,grip,load,previousSpeed,release,accel,coast,trail,trailSpeed,carry;
     bool moving;
     int gather;
-    float recovery,duration;
+    float recovery,duration,paceBlend,runBlend;
+    // The extra distance comes mostly from flight. Keep the loaded part
+    // of each step inside ankle reach at the faster travel speed.
+    float ContactPhase=>Lerp(.553f,.313f,rush);
     static readonly int GripId=Shader.PropertyToID("_RegGrip");
     Vector3 AtRest(int side){
-        var p=joints[15+side*4];p.y=0;return p;
+        var p=joints[15+side*4];p.y=0;
+        // Keep Riko's stagger, but bring each heel 6 mm under its hip.
+        if(!mantle)p.x-=(2*side-1)*.006f;
+        return p;
     }
     void ResetStride(){
         if(watch==null){
             using var s=new BinaryReader(new MemoryStream(StrideAsset.bytes));
             if(s.ReadUInt32()!=0x31534752)throw new InvalidDataException("Stride action header");
             watch=new Take(s);stride=new Take(s);dash=new Take(s);
+            stride.Balance(false);dash.Balance(true);
         }
         for(int i=0;i<2;i++)soles[i]=new SoleState{point=AtRest(i)};
         ribbon[0]=ribbon[1]=0;
         pivotStep=grip=load=previousSpeed=release=accel=coast=trail=trailSpeed=carry=0;
-        moving=false;gather=-1;recovery=duration=0;
+        moving=false;gather=-1;recovery=duration=paceBlend=runBlend=0;
     }
     static Quaternion Yaw(float angle)=>Quaternion.AngleAxis(angle,Vector3.up);
     static float FollowValue(float a,float b,float k,float dt)=>Lerp(a,b,1-Exp(-k*dt));
@@ -89,7 +160,12 @@ public sealed partial class ExpeditionActor {
         }
         if(!drive){Recover(dt);return;}
         float steer=Ease(80,330,Abs(turn));
-        float hold=Lerp(.60f,.338f,rush);
+        // Narrow tracks in a straight line. Restore the extra room before
+        // the trailing boot swings through on a turn.
+        float bend=Ease(20,130,Abs(turn));
+        float track=mantle?.074f:Lerp(.064f-.002f*rush,.077f,bend);
+        float inner=mantle?.068f:Lerp(.061f,.068f,bend);
+        float hold=ContactPhase;
         for(int k=0;k<2;k++){
             ref var s=ref soles[k];
             int sign=2*k-1;
@@ -100,7 +176,9 @@ public sealed partial class ExpeditionActor {
             var boot=Vector3.Lerp(stride.Read(TimeAt(.60f)).Boot,dash.Read(TimeAt(.338f)).Boot,rush);
             // Only the foot in flight can re-aim at the next foothold.
             if(air||s.swinging){
-                float remaining=air?(1-u)/rate:0;
+                // On the tick crossing heel strike, u already includes a
+                // fraction of the support phase. Preserve that displacement.
+                float remaining=(air?1-u:-u)/rate;
                 float lead=remaining+hold*.5f/rate;
                 float az=Clamp(turn*lead,-36,36);
                 float span=Min(.172f,speed*hold*.5f/rate)*(1-.29f*pivotStep);
@@ -110,9 +188,9 @@ public sealed partial class ExpeditionActor {
                 float reach=Min(mantle?.095f:.073f,(mantle?.221f:.197f)-span)*rush*(1-pivotStep)*Ease(.37f,1.12f,speed);
                 // On a bend, leave room for the hips to bank into the turn.
                 float forward=span+speed*remaining+reach*(1-.43f*Abs(lean));
-                Vector3 target=Yaw(az)*new Vector3(sign*(mantle?.074f:.077f),0,-.003f)
+                Vector3 target=Yaw(az)*new Vector3(sign*track,0,-.003f)
                               +Yaw(az*.5f)*Vector3.back*forward;
-                float x=Clamp(sign*target.x,.068f,.107f);
+                float x=Clamp(sign*target.x,inner,.107f);
                 target.x=sign*x;
                 // On a running stride the rear foot sweeps back on release.
                 // A signed travel curve separates this from forward recovery.
@@ -124,7 +202,7 @@ public sealed partial class ExpeditionActor {
                 // Curve the passing boot clear of the opposite greave.
                 if(air){
                     float arc=Sin(v*PI);
-                    float lane=.069f+arc*(.008f+.015f*steer);
+                    float lane=inner+.001f+arc*((mantle?.008f:Lerp(.004f,.008f,bend))+.015f*steer);
                     s.point.x=sign*Lerp(sign*s.point.x,Max(lane,sign*s.point.x),Ease(0,.24f,v));
                     s.point.z=Min(s.point.z,.205f+.173f*rush);
                 }
@@ -156,7 +234,9 @@ public sealed partial class ExpeditionActor {
         // Finish the airborne step first. Let the trailing boot take one
         // shorter step if still extended. No reset to a mirrored stance.
         if(gather<0){
-            float best=.031f;
+            // A wide last plant used to fall inside the 31 mm dead zone,
+            // so a stopped scout kept one boot on the running track.
+            float best=mantle?.031f:.006f;
             for(int k=0;k<2;k++){
                 var foot=soles[k];
                 float need=Max(Vector3.Distance(foot.point,AtRest(k)),Abs(foot.yaw)*.0014f);
@@ -179,7 +259,8 @@ public sealed partial class ExpeditionActor {
             float f=v>=1?1:(v-last)/Max(1-last,.000001f);
             s.point=Vector3.Lerp(s.point,AtRest(k),f);
             s.yaw=LerpAngle(s.yaw,0,f);
-            s.lift=MoveTowards(s.lift,Sin(PI*v)*(.017f+.014f*coast),dt*.87f);
+            float gatherLift=mantle?1:Lerp(.32f,1,Ease(.128f,.154f,duration));
+            s.lift=MoveTowards(s.lift,Sin(PI*v)*(.017f+.014f*coast)*gatherLift,dt*.87f);
             if(v>=1){gather=-1;s.lift=0;s.point=AtRest(k);s.yaw=0;}
         }
     }
@@ -192,7 +273,7 @@ public sealed partial class ExpeditionActor {
         if(drive&&!moving){
             // Lift the trailing boot. On resuming mid-step prefer the free leg.
             int lead=gather>=0?gather:soles[0].point.z>soles[1].point.z?0:1;
-            phase=Repeat(Lerp(.6f,.338f,rush)-lead*.5f,1);
+            phase=Repeat(ContactPhase-lead*.5f,1);
             for(int k=0;k<2;k++){soles[k].swinging=false;soles[k].travel=0;}
             gather=-1;release=0;
         }
@@ -203,17 +284,19 @@ public sealed partial class ExpeditionActor {
         accel=FollowValue(accel,Clamp((speed-prior)*3.35f,-1,1),13,dt);
         if(!moving)release+=dt;
         float strideMix=Ease(walking*1.06f,running*.966f,speed);
-        rush=MoveTowards(rush,strideMix,dt*(moving?4.25f:3.65f));
+        runBlend=MoveTowards(runBlend,strideMix,dt*(moving?3.8f:3.5f));
+        rush=SmoothStep(0,1,runBlend);
         float intensity=Max(.48f*pivot,Ease(.012f,walking*.73f,speed));
-        pace=MoveTowards(pace,intensity,dt*(drive?5.15f:3.9f));
-        lean=FollowValue(lean,Clamp(turn/146,-1,1),10,dt);
+        paceBlend=MoveTowards(paceBlend,intensity,dt*(drive?4.5f:3.7f));
+        pace=SmoothStep(0,1,paceBlend);
+        lean=FollowValue(lean,Clamp(turn/222,-1,1),8.7f,dt);
         // Keep the closer steps through the first landing out of a pivot.
         float freq=Lerp(1/stride.seconds,1/dash.seconds,rush);
         freq*=Lerp(.55f,1,Clamp01(speed/walking));
         // Increase cadence once a full stride uses the available leg length.
         // Give both runners some extra reach in flight before speeding up
         // the cycle. The planted boot still follows measured displacement.
-        float strideLength=mantle?Lerp(.549f,.882f,rush):Lerp(.54f,.853f,rush);
+        float strideLength=mantle?Lerp(.616f,1.012f,rush):Lerp(.602f,.982f,rush);
         freq=Max(freq,Max(Min(2.5f,speed/strideLength),2.28f*Max(pivot,Sqrt(pivotStep))));
         if(drive)phase=Repeat(phase+dt*freq,1);
         MoveSoles(dt,delta,freq,speed,turn,drive);
@@ -245,6 +328,10 @@ public sealed partial class ExpeditionActor {
         shoeRotation[k]=facing*Quaternion.Euler(pitch+s.roll,0,0);
         footAngle[k]=s.roll;
         var goal=groundPoint-shoeRotation[k]*pivot+Vector3.up*(s.lift+height);
+        // Correct the baked toe-out around the ankle, after heel / toe
+        // placement. Changing the support axis here would kick the boot
+        // sideways when the contact point rolls past a flat sole.
+        if(!mantle)shoeRotation[k]*=Yaw(k==0?-5f:4f);
         float reach=Vector3.Distance(joints[hip],joints[hip+1])+Vector3.Distance(joints[hip+1],rest);
         // Preserve a slight bend on the receiving leg near full extension.
         reach-=.0026f*rush;
@@ -252,9 +339,9 @@ public sealed partial class ExpeditionActor {
         var d=socket-goal;
         // An airborne boot follows the leg's reach instead of pulling
         // the pelvis down. Give ground contact full authority at heel strike.
-        if(s.swinging && s.lift>0 && rush>0){
+        if(s.swinging && s.lift>0){
             var arc=Vector3.ClampMagnitude(d,reach-.00038f);
-            d=Vector3.Lerp(d,arc,rush*Ease(0,.014f,s.lift));
+            d=Vector3.Lerp(d,arc,Ease(0,.006f,s.lift));
             goal=socket-d;
         }
         footGoal[k]=goal;
@@ -269,20 +356,20 @@ public sealed partial class ExpeditionActor {
         float drive=striding*rush;
         grip=Lerp(rest.Grip,Lerp(slow.Grip,quick.Grip,rush),striding)*(1-hello);
         Vector3 hip=Vector3.Lerp(rest.Offset,Vector3.Lerp(slow.Offset,quick.Offset,rush),striding);
-        hip.x-=lean*(.012f+.011f*rush)*pace;
+        hip.x-=lean*(.008f+.006f*rush)*pace;
         hip.y-=load*.024f+.008f*Abs(accel)+Abs(lean)*.008f;
         hip.z-=.011f*accel+.004f*drive;
         if(gather>=0)hip.x+=(gather==0?1:-1)*.009f*Sin(PI*Clamp01(recovery/duration));
         pose[0]=Matrix4x4.identity;
         Quaternion Beat(int i)=>Quaternion.Slerp(rest.At(i),Quaternion.Slerp(slow.At(i),quick.At(i),rush),striding);
-        var hips=Beat(1)*Quaternion.Euler(-2.8f*accel-1.8f*drive,lean*3,lean*2);
+        var hips=Beat(1)*Quaternion.Euler(-2.8f*accel-1.8f*drive,lean*3,lean*1.35f);
         pose[1]=Matrix4x4.Translate(hip)*Around(joints[1],hips);
         float brake=Max(0,-accel);
         float quiet=1-striding;
         float shift=Clamp(rest.Offset.x*53,-1,1)*quiet;
         var chest=Beat(2)*Quaternion.Euler(-4.5f*accel-3.35f*drive-3.6f*load-.76f*breath+1.5f*hello,
-            4.6f*lean-7*hello+.6f*breath+.49f*look.y,4.5f*lean-.44f*breath-2.4f*hello);
-        var neck=Beat(3)*Quaternion.Euler(1.8f*accel+1.6f*drive-.67f*brake,3.5f*lean+.22f*look.y,1.8f*hello-1.8f*lean);
+            4.6f*lean-7*hello+.6f*breath+.49f*look.y,3.25f*lean-.44f*breath-2.4f*hello);
+        var neck=Beat(3)*Quaternion.Euler(1.8f*accel+1.6f*drive-.67f*brake,3.5f*lean+.22f*look.y,1.8f*hello-1.6f*lean);
         var head=Beat(4)*Quaternion.Euler(look.x+.57f*Sin(clock*1.85f)-hello*(3+wave)+2.9f*accel+2.65f*drive,
             1.6f*look.y+lean*4.6f+Sin(clock*1.13f)*1.24f+hello*6,look.z-1.1f*lean+hello*5+.54f*Sin(clock*1.51f));
         pose[2]=pose[1]*Around(joints[2],chest);

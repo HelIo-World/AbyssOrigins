@@ -46,6 +46,7 @@ public static class GroundTrial {
                 float s=At(mid.x,mid.z,a.bed.x);Strip f=Cross(s);
                 float u=Sqrt(mid.x*mid.x+mid.z*mid.z)-f.r;
                 float expected=Rise(s,u,f);
+                if(Abs(s-Field)<72)expected-=.87f*Fade(-.87f,.81f,BrookField.Edge(mid.x,mid.z));
                 float d=Abs(expected-mid.y);
                 if(d>maxDelta){maxDelta=d;at=s;offset=u;}
                 if(Abs(u)<1.5f)highest=Max(highest,d);
@@ -78,6 +79,7 @@ public static class GroundTrial {
         }
     }
     public static int Main(string[] args){
+        BrookField.Load();
         bool all=args.Length>0&&args[0]=="all";
         for(int j=0;j<Length-1024;j++)delta=Min(delta,Depth(j+1024)-Depth(j));
         Console.WriteLine("Vertical gap >= "+delta);

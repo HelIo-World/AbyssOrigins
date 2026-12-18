@@ -9,7 +9,7 @@ public sealed class GobletForest : IDisposable
 {
     public const int TriangleLimit=470000;
     const float Range=391,Range2=Range*Range;
-    const int PlumeCount=11;
+    const int PlumeCount=LayerSky.PlumeLimit;
     const int Rungs=12;
     static readonly Vector3[] Apron={
         new Vector3(0,-38.14f,-11.745f),new Vector3(11.914f,-31.428f,2.388f),
@@ -30,17 +30,19 @@ public sealed class GobletForest : IDisposable
         Breakers=Shader.PropertyToID("_CupWash"),Ripples=Shader.PropertyToID("_CupWake");
     readonly MaterialPropertyBlock water=new MaterialPropertyBlock();
     readonly int[][] draws=new int[Rungs][];
+    readonly float[][] fractions=new float[Rungs][];
+    readonly float[] masks=new float[Packet];
+    float clock;
+    public int Blends{get;private set;}
+    public int Instant{get;private set;}
     readonly Matrix4x4[] batch=new Matrix4x4[Packet];
     readonly Vector4[] drop=new Vector4[Packet],wash=new Vector4[Packet],wake=new Vector4[Packet];
     readonly Bounds[] stems;
     readonly Head[] trees;
     readonly Mesh[] assets=new Mesh[Rungs];
-    readonly Mist[] old=new Mist[PlumeCount];
-    readonly bool[] seen=new bool[PlumeCount];
-    float previous=-99f;
-    Vector3 previousEye;
-    int active;
-    readonly Mist[] vapour=new Mist[PlumeCount];
+    // One runner-up makes the weakest allocated source reach zero before
+    // another source can replace it, even at a crowded group of falls.
+    readonly Mist[] vapour=new Mist[PlumeCount+1];
     readonly Detail[] targets;
     bool disposed,ready;
     public int LastTriangles{get;private set;}
@@ -61,12 +63,12 @@ public sealed class GobletForest : IDisposable
         public float mark;
         public float spread,radius,priority;
         public int form,last;
+        public DetailBlend phase;
         public bool bank;
     }
     struct Mist {
         public Vector3 at;
-        public float score,radius;
-        public int id;
+        public float score,radius,wet;
     }
     struct Detail {
         public int id,lod,goal;
@@ -95,6 +97,7 @@ public sealed class GobletForest : IDisposable
                 book.principal!=null&&book.principal.Length==3?book.principal[k-9]:book.table[(k-9)*3];
             unit[k]=(int)assets[k].GetIndexCount(0)/3;
             draws[k]=new int[trees.Length];
+            fractions[k]=new float[trees.Length];
         }
         for(int j=0;j<trees.Length;j++){
             var item=book.cups[j];
@@ -138,71 +141,47 @@ public sealed class GobletForest : IDisposable
         }
         RenderPipelineManager.beginCameraRendering+=Draw;
     }
-    // Only one plume per crown. Distinct waterfalls must not compete for
-    // every slot. Select by projected size, with a smooth viewing cone.
+    // The impact belongs to the waterfall, not the viewing cone. Use the
+    // traveler's location even while the orbit boom swings around a corner.
+    // Never vary physical size: the shader also derives particle age from it.
     public void Tick(Vector3 feet,float station,float time,LayerSky sky){
         if(disposed||trees==null||!camera||!owner)return;
-        ready=true;
+        ready=true;clock=time;
         LastSprays=0;
-        if(sky==null||!owner.gameObject.activeInHierarchy)return;
-        var pose=camera.transform;
-        Vector3 eye=pose.position;
-        if(eye.y>2270||eye.y< -1290){active=0;return;}
-        float dt=time-previous;
-        bool reset=dt<0||dt>.46f||(eye-previousEye).sqrMagnitude>225;
-        previous=time;previousEye=eye;
-        if(reset)active=0;
-        Vector3 look=pose.forward;
+        if(sky==null||!owner.gameObject.activeInHierarchy||feet.y>2270||feet.y< -1290)return;
+        int count=0;
         for(int j=0;j<trees.Length;j++){
             ref Head h=ref trees[j];
-            if(h.form!=0||Abs(h.outlet.y-eye.y)>221)continue;
-            Vector3 ray=h.outlet-eye;
-            float d2=ray.sqrMagnitude;
-            if(d2>221*221||d2<.01f)continue;
+            if(h.form!=0||Abs(h.outlet.y-feet.y)>221)continue;
+            float d2=(h.outlet-feet).sqrMagnitude;
+            if(d2>=221*221)continue;
             float d=Sqrt(d2);
-            float dot=Vector3.Dot(ray,look)/d;
-            if(dot<.43f)continue;
-            float size=h.spread*Clamp01((221-d)*.021f)*Clamp01((dot-.43f)*3.44f);
-            float score=size*(.29f+.71f*dot)*(h.mark>0?1.26f:1f)/(14+d);
-            if(score<.003f)continue;
-            for(int l=0;l<active;l++)if(old[l].id==j){score*=1.18f;break;}
-            int k=LastSprays;
-            if(k==PlumeCount&&score<=vapour[k-1].score)continue;
+            float wet=SmoothStep(0,1,InverseLerp(221,161,d));
+            float score=h.spread*wet*(h.mark>0?1.26f:1f)/(14+d);
+            int k=count;
+            if(k==vapour.Length&&score<=vapour[k-1].score)continue;
             while(k>0&&score>vapour[k-1].score){
-                if(k<PlumeCount)vapour[k]=vapour[k-1];
+                if(k<vapour.Length)vapour[k]=vapour[k-1];
                 --k;
             }
-            vapour[k]=new Mist{at=h.outlet,score=score,radius=size,id=j};
-            LastSprays=Min(LastSprays+1,PlumeCount);
+            vapour[k]=new Mist{at=h.outlet,score=score,radius=h.spread,wet=wet};
+            count=Min(count+1,vapour.Length);
         }
-        // Keep an outgoing plume until it has shrunk away. No slot jumps
-        // from one waterfall to another when the player turns their head.
-        Array.Clear(seen,0,seen.Length);
-        int keep=0;
-        for(int l=0;l<active;l++){
-            Mist a=old[l];
-            float target=0;
-            for(int j=0;j<LastSprays;j++){
-                if(a.id!=vapour[j].id)continue;
-                seen[j]=true;
-                target=vapour[j].radius;
-                break;
-            }
-            a.radius=MoveTowards(a.radius,target,dt*36);
-            if(a.radius>.03f)old[keep++]=a;
+        float edge=count>PlumeCount?vapour[PlumeCount].score:0;
+        for(int i=0;i<Min(PlumeCount,count);i++){
+            ref Mist plume=ref vapour[i];
+            // Only opacity varies on the physical fringe or across capacity.
+            // Equal priorities have equal weight, independent of sorting.
+            float weight=plume.wet*SmoothStep(0,1,(plume.score-edge)/Max(.004f,.22f*plume.score));
+            if(weight<=.0001f)continue;
+            sky.Mist(plume.at,plume.radius,weight);
+            LastSprays++;
         }
-        for(int j=0;j<LastSprays&&keep<PlumeCount;j++){
-            if(seen[j])continue;
-            Mist add=vapour[j];
-            if(!reset)add.radius=Min(add.radius,dt*26);
-            old[keep++]=add;
-        }
-        LastSprays=active=keep;
-        for(int i=0;i<active;i++)sky.Mist(old[i].at,old[i].radius);
     }
     void Draw(ScriptableRenderContext context,Camera lens){
         if(disposed||!ready||camera!=lens||!owner||!owner.gameObject.activeInHierarchy)return;
         Frames++;
+        Instant=Blends=0;
         LastTriangles=LastCrowns=LastDraws=LastBands=LastNear=LastMid=LastClose=0;
         var eye=lens.transform.position;
         if(eye.y< -1520||eye.y>2370)return;
@@ -277,6 +256,20 @@ public sealed class GobletForest : IDisposable
             if(choice.lod==0)LastNear++;
             if(choice.lod<0)LastClose++;
             if(choice.lod==1)LastMid++;
+            float amount=h.phase.Select(key,Frames,clock,out int other,.48f);
+            if(amount!=0){
+                if(tally+unit[other]<=TriangleLimit){
+                    fractions[other][drawCount[other]]=-amount;
+                    draws[other][drawCount[other]++]=choice.id;
+                    tally+=unit[other];
+                    Blends++;
+                }else{
+                    h.phase.Settle(key);
+                    amount=0;
+                    Instant++;
+                }
+            }
+            fractions[key][drawCount[key]]=amount;
             draws[key][drawCount[key]++]=choice.id;
         }
         for(int i=0;i<Rungs;i++)for(int k=0;k<drawCount[i];k+=Packet){
@@ -284,10 +277,12 @@ public sealed class GobletForest : IDisposable
             for(int j=0;j<n;j++){
                 ref Head h=ref trees[draws[i][k+j]];
                 batch[j]=h.matrix;
+                masks[j]=fractions[i][k+j];
                 drop[j]=h.stops;
                 wash[j]=h.wash;
                 wake[j]=h.wake;
             }
+            water.SetFloatArray(DetailBlend.Property,masks);
             water.SetVectorArray(Drops,drop);
             water.SetVectorArray(Breakers,wash);
             water.SetVectorArray(Ripples,wake);

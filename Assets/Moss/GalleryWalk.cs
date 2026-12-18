@@ -33,6 +33,7 @@ public sealed partial class GalleryWalk:MonoBehaviour{
         Choose(0);
         Inherit();
         RestoreParty();
+        if(Team!=null)ShowTeam(true);
         RimMusic.Follow(this);
         BindBrook();
     }

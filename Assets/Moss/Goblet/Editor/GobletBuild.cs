@@ -122,6 +122,31 @@ public static partial class GobletBuild
         finally { Object.DestroyImmediate(root); }
     }
 
+    // Refresh the bounds used by the streaming renderer without rebuilding
+    // the material or replacing unrelated prefabs after an art revision.
+    public static void RefreshBounds()
+    {
+        if (!Application.isBatchMode) throw new InvalidOperationException("Batch only");
+        string list = System.Environment.GetEnvironmentVariable("MOSS_LANDMARKS");
+        foreach (string id in (list ?? "").Split(','))
+        {
+            if (System.Array.IndexOf(Names,id)<0 || id is "Basin" or "Shallow" or "Fan" or "Bud")
+                throw new InvalidDataException("Expected a landmark with automatic bounds: "+id);
+            string path=Folder+id+".prefab";
+            var root=PrefabUtility.LoadPrefabContents(path);
+            try
+            {
+                var group=root.GetComponent<LODGroup>();
+                group.RecalculateBounds();
+                PrefabUtility.SaveAsPrefabAsset(root,path,out bool ok);
+                if(!ok)throw new IOException(path);
+                Debug.Log($"DETAIL bounds {id} = {group.size:F2} m around {group.localReferencePoint}");
+            }
+            finally { PrefabUtility.UnloadPrefabContents(root); }
+        }
+        Validate();
+    }
+
     // Use this stricter check immediately before building the standalone player.
     [MenuItem("Moss/Landmarks/Verify library")]
     public static void Validate()

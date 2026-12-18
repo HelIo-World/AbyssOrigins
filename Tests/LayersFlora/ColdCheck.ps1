@@ -16,7 +16,7 @@ try {
            "/reference:$EditorData/MonoBleedingEdge/lib/mono/4.5/Facades/netstandard.dll",
            '/reference:Library/ScriptAssemblies/Assembly-CSharp.dll')
     . "$PSScriptRoot/Planted.ps1"
-    & $mono $csc @flags "Proof/LayersFlora/Planted.cs" "$src/Reach/Descent.cs" "$src/Reach/Boughs.cs" "$src/LayersFlora/Editor/FrostLayout.cs" "$src/LayersFlora/FrostGlen.cs" "$src/LayersFlora/FourthPlants.cs" Tests/LayersFlora/Banks.cs Tests/LayersFlora/ColdCheck.cs /main:ColdCheck
+    & $mono $csc @flags "Proof/LayersFlora/Planted.cs" "$src/Reach/Descent.cs" "$src/Reach/Boughs.cs" "$src/LayersFlora/Editor/FrostLayout.cs" "Assets/Moss/Reach/DetailBlend.cs" "$src/LayersFlora/FrostGlen.cs" "$src/LayersFlora/FourthPlants.cs" Tests/LayersFlora/Banks.cs Tests/LayersFlora/ColdCheck.cs /main:ColdCheck
     if($LASTEXITCODE){throw 'Unable to compile trim probe'}
     & $mono $out | Tee-Object -FilePath 'Proof/LayersFlora/ColdCheck.txt'
     if($LASTEXITCODE){throw 'Trim audit failed.'}

@@ -65,9 +65,10 @@ def scroll(s,p,a,h,r,lean,curl,seed,dark=False,small=False):
     dx=x*np.cos(b)
     y=x*np.sin(b)
     side0=np.linspace(.0,1.,s.n(9,7),endpoint=False)
-    X=lean*side0**1.29-.134*h*np.sin(pi*side0)
+    ease=side0*side0*(3.-2.*side0)
+    X=lean*ease-.077*h*np.sin(pi*side0)**1.72
     Y=height*side0
-    Z=z[0]*side0+.178*r*np.sin(side0*3.79)
+    Z=z[0]*ease+.178*r*np.sin(side0*pi)
     pts=p+np.r_[X,lean+r-dx][:,None]*d+np.r_[Y,height+y][:,None]*UP+np.r_[Z,z][:,None]*w
     t=np.r_[side0*.563,.563+.437*u]
     turn=s.n(8 if small else 13,5)
@@ -80,11 +81,15 @@ def scroll(s,p,a,h,r,lean,curl,seed,dark=False,small=False):
     x=radius[:,None]*perimeter*(1.074 if s.far else 1.)
     K=w*signed(np.cos(A),.726)[...,None]*(1.38*x)[...,None]+S[:,None]*signed(np.sin(A),.771)[...,None]*x[...,None]
     surface=pts[:,None]+K
-    bottom='163738' if dark else '1e402c'
-    top='39715e' if dark else '7eaa4e'
+    bottom='103836' if dark else '1a4234'
+    top='559476' if dark else '9bc354'
     C=hue(bottom,top,.109+.687*t[:,None]+.123*np.cos(4.*A)+.153*np.cos(A*2.))
     C=hue(C,'c4d473',soft(.874,1.,t)[:,None]*.239)
-    s.mesh('Fiddlehead',surface,C,LEAF,loop=True,st=curve_uv(ang/pi-1.,t[:,None]))
+    # Long fibres, measured on the same surface as the pigment map.
+    C=hue(C,'b8c267',.234*soft(.66,1.,np.cos(5.*A+.2*seed)))
+    s.mesh('Fiddlehead',surface,C,LEAF,loop=True,st=curve_uv(ang/TAU,t[:,None]),weight=-1.)
+    from Foliage import pinnae
+    pinnae(s,pts,radius,len(side0),w,seed,bottom,top,small)
     s.orb('Spiral bud',pts[-1],(radius[-1]*1.207,)*3,top,LEAF,s.n(8,5),s.n(5,3))
     if s.far:
         if not small:
@@ -100,23 +105,9 @@ def scroll(s,p,a,h,r,lean,curl,seed,dark=False,small=False):
         c=surface[np.arange(len(pts)),i]
         q=s.stroke('Suture',c,radius*.107,'578c51' if dark else '94be4f',LEAF,4,1)
     if small:return
-    for i in range(2,len(pts)-7,2):
-        q=pts[i];axis=S[i]
-        f=F[i]
-        size=radius[i]
-        reach=size*(3.241-.923*sin(i*.421))*(1.-.729*soft(.31,.47,t[i]))
-        if i>10:reach=size*1.17
-        for sign in (-1.,1.):
-            R=sign*w
-            u=R+axis*.187
-            q0=q+R*size*.792
-            tip=q0+f*reach*1.521+u*reach
-            bend=u*reach*.29+axis*size*.136
-            s.blade('Crochet',q0,tip,.631*size,f*.226-u*.057+axis*.627,
-                bottom,top,bend=bend,phase=i*3.127+seed,steps=5,cols=3,weight=.143)
-        if i>10 and not i%4:
-            q0=q+size*axis*.878
-            s.orb('Sorus',q0,(.013,.016,.011),'ac9d39',MOSS,6,4)
+    for i in range(12,len(pts)-7,4):
+        q0=pts[i]+radius[i]*S[i]*.919
+        s.orb('Sorus',q0,(.013,.016,.011),'b4ab52',MOSS,6,4)
     for k in range(4):
         i=2+k
         b=a+1.537*(-1)**k
@@ -145,7 +136,7 @@ def hood(s,p,h,r,seed,turn,lean,large=True):
     """A honey-brown mantle beneath a gelatinous hood. The lobes follow
     their own grooves, interrupted in the front by a single broad aperture."""
     frame=rot_y(turn)@rot_z(lean)
-    m=s.n(37 if large else 22,10 if large else 8)
+    m=s.n(36 if large else 24,12 if large else 10)
     a=np.linspace(.0,TAU,m,endpoint=False)[None]
     t=np.array([-.081,.044,.153,.247,.314,.367,.531])[:,None]
     w=np.array([.356,.462,.427,.41,.421,.449,.406])[:,None]
@@ -161,16 +152,20 @@ def hood(s,p,h,r,seed,turn,lean,large=True):
             path=point(.11*np.sin(theta+seed)*r*t,t*h,.035*t*r)
             path=q0+path[:,0]@frame.T
             s.stroke('Rib',path[:5],w[:5,0]*r*.18,'c1b593',BARK,4,1)
-    u=np.linspace(.0,1.,s.n(19 if large else 13,7))[:,None]
+    u=np.linspace(.0,1.,s.n(19 if large else 14,8 if large else 7))[:,None]
+    # Give the apex a rounded transition and spend one more ring at the lip.
+    u=u-.058*np.sin(TAU*u)
     height=.326+.674*u
-    arch=(.091-.088*np.cos(5.*(a-pi)+.067*seed))*(1.-u)**5.
-    cap=.776+.334*np.sin(pi*(u*.919+.07))+.036*np.cos(4*a+seed+u)
-    dome=(1.-u**1.841)**.532
-    bunch=(.5+.5*np.cos(5.*a+.713*seed))**2
-    lobe=soft(.421,.0,u)*bunch
-    wind=np.exp(-((periodic(a-3.14+.061*seed)/.816)**2+((u-.542)/.263)**2))
-    under=.287*lobe+.836*wind
-    radius=r*(cap-.167*under-.121*wind)*dome+.00017
+    al=periodic(a-pi+.071*sin(seed))
+    groove=(.5-.5*np.cos(5.*al+.283*u))**1.83
+    arch=(.017+.156*groove)*(1.-u)**5.
+    cap=.822+.213*np.sin(pi*(u*.871+.119))+.037*np.cos(4*a+seed+u)
+    dome=(1.-u**2.067)**.473
+    lobe=soft(.417,.0,u)*groove
+    wind=np.exp(-((al/.693)**2+((u-.537)/.254)**2))
+    saddle=np.exp(-((al/.428)**2+((u-.226)/.146)**2))
+    fold=.064*np.exp(-((u-.13)/.103)**2)*(1.-groove)
+    radius=r*(cap+fold-.149*lobe-.254*wind-.097*saddle)*dome+.00017
     # Centre falls into a violet hollow, the outer roll catches a pink glint.
     z=h*(height+arch)
     x=radius*np.sin(a)+r*(.139*u*u+.066*np.sin(4.*u+seed))
@@ -179,7 +174,12 @@ def hood(s,p,h,r,seed,turn,lean,large=True):
     from Violet import crown,throat
     C=crown(a,u,seed)
     surf=p+P@frame.T
-    s.mesh('Violet lobes',surf,C,GLASS,loop=True,st=curve_uv(a/TAU,u),weight=-6.)
+    # The cosine is continuous across the seam. This keeps the purple
+    # opening pinned to the same latitude on the low-poly mesh.
+    N=norm(np.cross(np.roll(P,-1,axis=1)-np.roll(P,1,axis=1),np.gradient(P,axis=0)))
+    N=norm(mix(N,UP,soft(.922,1.,u)[...,None]))
+    s.mesh('Violet lobes',surf,C,GLASS,loop=True,n=N@frame.T,
+           st=curve_uv(.5+.5*np.cos(al),u),weight=-7.)
     collar=p+point(.364*r*np.sin(a),.292*h,.364*r*np.cos(a))[0]@frame.T
     throat(s,collar,surf,r,h,seed,large)
     if not s.far:
@@ -191,7 +191,7 @@ def hood(s,p,h,r,seed,turn,lean,large=True):
 
 def spore(s):
     s.group='73 Parasite rosettes'
-    s.stone('Mass of roots',v(.0,.073,.0),v(1.192,.399,1.094),
+    s.stone('Mass of roots',v(.0,-.076,.0),v(1.082,.321,1.053),
             '1b2927','456139',MOSS,2.971,s.n(21,10),s.n(8,5))
     hood(s,v(.0,.057,.048),2.297,.579,1.242,-.137,.083)
     for i in range(7):
@@ -205,9 +205,22 @@ def spore(s):
         h=.838+.453*cos(a*4.979)**2+.126*cos(a)
         hood(s,q,h,.294+.087*cos(i*4),i*1.146,a-pi,.173*cos(i)+.188,False)
     s.group='74 Hungry croziers'
-    for j in range(s.n(16,7)):
+    from Foliage import sprays
+    bracts=[]
+    for j in range(16):
         a=j*2.399
-        d=arm(a);q=d*(1.162+.077*cos(j*1.87))-.121*UP
-        h=.583+.663*cos(6.13*j-1.27)**2
-        crozier(s,q,a+1.497,h,.108+.078*cos(j*1.447)**2,1.179,'163436','2e6951',True)
-        if not s.far:spray(s,q+.075*UP,.326,a,.936,'427347',tip=.197,scale=.231)
+        d=arm(a);q=d*(1.331+.046*cos(j*1.87))-.079*UP
+        h=.586+.556*cos(2.487*j-1.27)**2
+        if j<8 or not s.far:
+            crozier(s,q,a+1.313+.281*sin(j*3.3),h,.118+.084*cos(j*1.447)**2,1.179,
+                    '102f32','245942',True,distant=12,root=.683*d-.169*UP)
+        for k in range(6):
+            if s.far and k%2==1:continue
+            theta=a+.971*sin(k*2.399+j)
+            base=q-(.528+.123*cos(k*1.97))*d
+            ray=arm(theta)
+            span=.576+.169*cos(1.89*j+.839*k)
+            tip=base+ray*span+UP*(.437+.241*cos(k*2.691+j))
+            bracts.append((base,tip,.072+.032*sin(1.382*k+j),side(theta),.169*UP,
+                       col('102e29'),hue('235845','729449',.375+.246*sin(theta+.71*k))))
+    sprays(s,'Root sheaths',bracts,s.far,.18)

@@ -229,9 +229,11 @@ public sealed class FrostLayout {
         if(Abs(x.y)>.53f||Abs(z.y)>.53f)return;
         x*=width;z*=Range(.717f,1.28f);
         p.y-=.005f;
-        for(int j=-2;j<=2;j++){
-            for(int k=-1;k<=1;k++){
-                Vector3 v=p+x*(j*.222f)+z*(k*.195f);
+        // Check the interior as well as the corners. A narrow depression
+        // can pass underneath an otherwise well seated tilted slab.
+        for(int j=-5;j<=5;j++){
+            for(int k=-2;k<=2;k++){
+                Vector3 v=p+x*(j*.088f)+z*(k*.097f);
                 float dh=v.y-Height(v,s,out float ax,out _);
                 if(Abs(ax)<1.71f||dh>.006f||dh<-.018f)return;
             }

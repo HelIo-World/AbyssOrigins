@@ -7,7 +7,8 @@ using static UnityEngine.Mathf;
 public sealed partial class GalleryWalk {
     sealed class Outing {
         public readonly TrailGround ground;
-        public readonly TrailMotor motor;
+        public TrailMotor motor;
+        public PartyTrail party;
         public readonly OrbitRig orbit;
         public float clock;
         public int landing=-1;
@@ -27,6 +28,8 @@ public sealed partial class GalleryWalk {
     public TrailMotor Traveler=>outing?.motor;
     public float Bearing=>outing?.orbit.Yaw??0;
     public bool Greeting=>Exploring&&outing.greet>=0;
+    // Local coordinates for the fixed camera takes and animation tests only.
+    // Live controls enter the same creek in the streamed fourth layer.
     public void Explore(float bearing=-20){
         if(studio||!FindSubject())return;
         if(!Exploring||OnLayer)StopPath();
@@ -42,13 +45,16 @@ public sealed partial class GalleryWalk {
         layer?.BeforeOrbit(outing.motor.Position,focus.time);
         outing.orbit.Height=ActorHeight;
         outing.motor.Scale=TravelScale(Hero);
-        if(layer!=null)FrameArrival(bearing);
+        if(layer!=null&&outing.landing>=0)FrameArrival(bearing);
         else outing.orbit.Reset(outing.motor.Position,bearing);
         mode=Presentation.Explore;
         pointer=default;
         paused=false;
-        actor.ResetRoam();
-        if(guest)guest.ResetPose();
+        if(OnLayer)ShowTeam(false);
+        else{
+            actor.ResetRoam();
+            if(guest)guest.ResetPose();
+        }
         focus.exploring=true;
         PoseOutdoor(0,0);
         focus.Apply();
@@ -56,6 +62,7 @@ public sealed partial class GalleryWalk {
     }
     void LeaveExplore(){
         if(!Exploring)return;
+        if(Team!=null)HideTeam();
         focus.exploring=false;
         actor.transform.rotation=originalFacing;
         actor.ResetRoam();
@@ -90,6 +97,7 @@ public sealed partial class GalleryWalk {
         FrameLandscape();
     }
     void PoseOutdoor(float dt,float degrees){
+        if(Team!=null){MoveTeam(dt,degrees);return;}
         var m=outing.motor;
         actor.transform.SetPositionAndRotation(m.Position,Quaternion.Euler(0,m.Yaw+180,0));
         if(guest){SubmitGuest(dt,m.Velocity,dt>0?degrees/dt:0,outing.greet,outing.blend);return;}
@@ -110,7 +118,7 @@ public sealed partial class GalleryWalk {
         layer?.BeforeOrbit(m.Position,focus.time+dt);
         if(outing.greet>=0)AdvanceGreeting(dt,move.sqrMagnitude>.000001f,m.Velocity.sqrMagnitude<.000001f);
         PoseOutdoor(dt,DeltaAngle(previous,m.Yaw));
-        outing.orbit.Step(m.Position,m.Velocity,m.Yaw,orbit,zoom,dt);
+        outing.orbit.Step(m.Position,m.Velocity,m.Yaw,orbit,zoom,dt,Team);
         elapsed=outing.clock+=dt;
         focus.time+=dt;
         focus.Apply();
@@ -175,23 +183,27 @@ public sealed partial class GalleryWalk {
         if(Input.GetKeyDown(KeyCode.N))RimMusic.Toggle();
         if(!studio&&ReadAtlas())return;
         if(!studio&&Input.GetKeyDown(KeyCode.B))Redistribute();
-        if(Input.GetKeyDown(KeyCode.Q)){SelectHero((Hero+1)%Members);return;}
+        int change=Input.GetKeyDown(KeyCode.Q)?1:Input.GetKeyDown(KeyCode.E)?-1:0;
+        if(change!=0){
+            SelectHero((Hero+change+Members)%Members);
+            if(Team==null)return;
+        }
         if(Input.GetKeyDown(KeyCode.Tab)&&SceneManager.sceneCountInBuildSettings>=2){
             SwitchRooms();return;
         }
         if(Input.GetKeyDown(KeyCode.Escape)&&!Application.isEditor){Application.Quit();return;}
         if(Input.GetKeyDown(KeyCode.Home)){if(Exploring&&studio)StopPath();Choose(0);paused=false;return;}
         if(!studio&&Input.GetKeyDown(KeyCode.F)){
-            if(Exploring){Choose(0);paused=false;}else Explore();
+            if(Exploring){Choose(0);paused=false;}else WalkFromBrook();
             return;
         }
         if(!studio&&mode==Presentation.Fixed&&!paused&&!FreePointer&&Input.GetMouseButtonDown(0)
-            &&MouseOrbit.Inside(Input.mousePosition,Screen.width,Screen.height))Explore();
+            &&MouseOrbit.Inside(Input.mousePosition,Screen.width,Screen.height))WalkFromBrook();
         Vector2 wish=studio?Vector2.zero:ReadMove();
         // A held direction must not undo F, Home or the user's preset
         // selection on the next frame. Re-enter on a new press.
         if(!Exploring&&wish.sqrMagnitude>0&&(Input.GetKeyDown(KeyCode.W)||Input.GetKeyDown(KeyCode.A)||
-            Input.GetKeyDown(KeyCode.S)||Input.GetKeyDown(KeyCode.D)))Explore();
+            Input.GetKeyDown(KeyCode.S)||Input.GetKeyDown(KeyCode.D)))WalkFromBrook();
         if(Input.GetKeyDown(KeyCode.Space)&&!(Exploring&&studio))FreezeMotion(!paused);
         if(Input.GetKeyDown(KeyCode.M))BeginAction();
         if(Input.GetKeyDown(KeyCode.G))BeginGesture();
@@ -205,7 +217,12 @@ public sealed partial class GalleryWalk {
         if(Input.GetKeyDown(KeyCode.RightBracket))Choose(index+1);
         if(Input.GetKeyDown(KeyCode.LeftBracket))Choose(index-1);
         if(!studio&&Exploring){
-            if(Input.GetKeyDown(KeyCode.R)){if(OnLayer)TravelTo(outing.landing);else Explore();return;}
+            if(Input.GetKeyDown(KeyCode.R)){
+                if(!OnLayer)Explore();
+                else if(outing.landing<0)WalkFromBrook();
+                else TravelTo(outing.landing);
+                return;
+            }
             if(paused){pointer=default;return;}
             Vector2 turn=ReadLook(dt,out float zoom);
             Drive(wish,Input.GetKey(KeyCode.LeftShift)||Input.GetKey(KeyCode.RightShift),turn,zoom,dt);

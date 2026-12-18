@@ -2,12 +2,16 @@
 #define MOSS_STUDIO
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+float4 _BrookOffset;
 struct Source{
     float3 xyz:POSITION;
     float3 normal:NORMAL;
     half4 swatch:COLOR;
     float4 tex:TEXCOORD0;
     float2 ao:TEXCOORD1;
+    #if defined(CREEK_TERRAIN)
+    float2 cut:TEXCOORD2;
+    #endif
     #if defined(WEAR_CLOTH)
     float4 groom:TEXCOORD2;
     float4 joints:TEXCOORD3;
@@ -44,17 +48,35 @@ float padMark(float2 pt,float y,float4 foot){
     float exposure=saturate(1.-lift*14.2);
     return exposure*exp2(-dot(offset*offset,float2(319.,113.))*(.63+.37*exposure));
 }
-float shadeFoot(float3 p){
-    if(_TravelerFoot.w<.5)return 1.;
+float4 _WalkerA,_RightA,_PadAL,_PadAR,_WalkerB,_RightB,_PadBL,_PadBR;
+float3 nearestWalker(float3 p){
     float3 d=p-_TravelerFoot.xyz;
+    if(_WalkerA.w>.5){
+        float3 a=p-_WalkerA.xyz,b=p-_WalkerB.xyz;
+        if(dot(a,a)<dot(d,d))d=a;
+        if(dot(b,b)<dot(d,d))d=b;
+    }
+    return d;
+}
+float soleShade(float3 p,float3 origin,float2 axis,float4 lFoot,float4 rFoot){
+    float3 d=p-origin;
     if(dot(d,d)>.954)return 1.;
-    float u=dot(d.xz,_TravelerRight.xz);
-    float v=dot(d.xz,float2(-_TravelerRight.z,_TravelerRight.x));
-    float stamp=max(padMark(float2(u,v),d.y,_PadL),padMark(float2(u,v),d.y,_PadR));
+    float u=dot(d.xz,axis);
+    float v=dot(d.xz,float2(-axis.y,axis.x));
+    float stamp=max(padMark(float2(u,v),d.y,lFoot),padMark(float2(u,v),d.y,rFoot));
     float ambient=exp2(-dot(d.xz,d.xz)*14.4);
     float broad=exp2(-dot(d.xz+.125*float2(1.,-.21),d.xz+.125*float2(1.,-.21))*7.2);
     float h=saturate(abs(d.y)*5.1);
     return 1.-(stamp*.436+ambient*.284+broad*.166)*(1.-h*h);
+}
+float shadeFoot(float3 p){
+    if(_TravelerFoot.w<.5)return 1.;
+    float shadow=soleShade(p,_TravelerFoot.xyz,_TravelerRight.xz,_PadL,_PadR);
+    if(_WalkerA.w>.5){
+        shadow=min(shadow,soleShade(p,_WalkerA.xyz,_RightA.xz,_PadAL,_PadAR));
+        shadow=min(shadow,soleShade(p,_WalkerB.xyz,_RightB.xz,_PadBL,_PadBR));
+    }
+    return shadow;
 }
 // The reflection pass uses the same world positions, light coordinates and
 // animation as the camera. Only the clip-space position is mirrored.
@@ -80,6 +102,13 @@ float _Pen;
 #include "Pose.hlsl"
 float3 worldPos(Source a){
     float3 p=TransformObjectToWorld(a.xyz);
+    #if defined(CREEK_TERRAIN)
+    // Fit only the live terrace. The original glade keeps its own backdrop.
+    if(_BrookOffset.w>.5){
+        if(a.cut.y>.5)return float3(_BrookOffset.x,-14.,0.);
+        p.y+=a.cut.x;
+    }
+    #endif
     #if defined(WEAR_CLOTH)
     if(_Breeze>0&&_Posed<.5){
         int id=(int)round(a.tex.z);

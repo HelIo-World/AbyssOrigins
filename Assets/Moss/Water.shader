@@ -19,6 +19,7 @@ SubShader {
     #include "Torrent.hlsl"
     half4 show(Screen i):SV_Target{
         float3 p=i.coord;
+        if(_BrookOffset.w>.5)clip(p.z+16.7);
         float3 v=GetWorldSpaceNormalizeViewDir(p);
         Light sun=GetMainLight(TransformWorldToShadowCoord(p));
         int part=(int)round(i.tex.z);
@@ -50,7 +51,7 @@ SubShader {
             float4 source=cataract(i,part,sun,v,t);
             if(part==44||part==46){
                 float gap=LinearEyeDepth(SampleSceneDepth(pixel),_ZBufferParams)-LinearEyeDepth(i.pos.z,_ZBufferParams);
-                float wet=currentAt(p.xz,1.2).w;
+                float wet=currentAt(brookLocal(p).xz,1.2).w;
                 source.a*=smoothstep(.0,.24,gap)*smoothstep(-.29,.21,wet);
             }
             result=lerp(result,source.rgb,_LayerMix.w);

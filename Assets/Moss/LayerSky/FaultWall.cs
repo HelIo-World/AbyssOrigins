@@ -25,6 +25,10 @@ public sealed class FaultWall : IDisposable {
     public static int First(int row,int arc)=>3*(Region(row)*Variants+Variant(row,arc));
     public int Triangles {get;private set;}
     public int Draws {get;private set;}
+    public int Blends {get;private set;}
+    public int Instant {get;private set;}
+    int stamp;
+    readonly int Pair=Shader.PropertyToID("_ReliefPair");
     bool disposed;
     readonly LowerAbyss lower;
     public int RootDraws=>lower.Draws;
@@ -42,6 +46,7 @@ public sealed class FaultWall : IDisposable {
         public readonly MeshFilter filter;
         public readonly MeshRenderer surface;
         public int last=-1;
+        public float fraction;
         public Plate(Transform root,Material material){
             GameObject g=new GameObject("Contoured rim");
             g.hideFlags=HideFlags.DontSave;
@@ -62,6 +67,8 @@ public sealed class FaultWall : IDisposable {
         public readonly Vector4 control;
         public readonly Vector3 normal;
         public float distance;
+        public DetailBlend phase;
+        public int requested;
         public int CompareTo(Slab other){
             int test=distance.CompareTo(other.distance);
             return test==0?id.CompareTo(other.id):test;
@@ -121,6 +128,20 @@ public sealed class FaultWall : IDisposable {
         }
         return Shell;
     }
+    void Submit(int slot,Slab s,int key,float fraction){
+        if(slot>=pool.Count)pool.Add(new Plate(stage,material));
+        var plate=pool[slot];
+        if(plate.last!=s.id||plate.fraction!=fraction){
+            if(plate.last!=s.id)plate.filter.transform.position=s.bounds.center;
+            layout.SetVector(Cell,s.control);
+            layout.SetFloat(Pair,fraction);
+            plate.surface.SetPropertyBlock(layout);
+            plate.last=s.id;
+            plate.fraction=fraction;
+        }
+        if(plate.filter.sharedMesh!=library[key])plate.filter.sharedMesh=library[key];
+        if(!plate.surface.enabled)plate.surface.enabled=true;
+    }
     public void Tick(Vector3 feet,float station,float time) {
         if(disposed||!stage||!lens)return;
         Vector3 eye=lens.transform.position;
@@ -137,24 +158,36 @@ public sealed class FaultWall : IDisposable {
         Array.Sort(used,0,count);
         lower.Tick(planes,eye,Min(56000,Budget-count*faces[Shell]));
         int triangles=lower.Triangles;
+        // The distance sort can reshuffle every frame. Keep the history on
+        // its geological patch and budget the final shells before spare draws.
+        int overlap=Min(20100,Max(0,Budget-triangles-count*faces[Shell]));
         for(int i=0;i<count;i++){
             Slab s=used[i];
-            int available=Budget-triangles-(count-i-1)*faces[Shell];
-            int key=Detail(s,available);
-            triangles+=faces[key];
-            if(i>=pool.Count)pool.Add(new Plate(stage,material));
-            Plate plate=pool[i];
-            if(plate.last!=s.id){
-                plate.filter.transform.position=s.bounds.center;
-                layout.SetVector(Cell,s.control);
-                plate.surface.SetPropertyBlock(layout);
-                plate.last=s.id;
-            }
-            if(plate.filter.sharedMesh!=library[key])plate.filter.sharedMesh=library[key];
-            if(!plate.surface.enabled)plate.surface.enabled=true;
+            int available=Budget-triangles-overlap-(count-i-1)*faces[Shell];
+            s.requested=Detail(s,available);
+            triangles+=faces[s.requested];
         }
-        for(int k=count;k<Draws;k++)pool[k].surface.enabled=false;
-        Triangles=triangles;Draws=count;
+        stamp++;
+        Blends=Instant=0;
+        int slot=0;
+        for(int i=0;i<count;i++){
+            Slab s=used[i];
+            float mix=s.phase.Select(s.requested,stamp,time,out int old,.53f);
+            if(mix!=0){
+                if(triangles+faces[old]<=Budget){
+                    Submit(slot++,s,old,-mix);
+                    triangles+=faces[old];
+                    Blends++;
+                }else{
+                    s.phase.Settle(s.requested);
+                    mix=0;
+                    Instant++;
+                }
+            }
+            Submit(slot++,s,s.requested,mix);
+        }
+        for(int k=slot;k<Draws;k++)pool[k].surface.enabled=false;
+        Triangles=triangles;Draws=slot;
     }
     public void Dispose(){
         if(disposed)return;

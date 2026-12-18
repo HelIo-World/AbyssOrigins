@@ -116,7 +116,7 @@ public static class LookStudy {
         });
         Debug.Log("EXPEDITION 9s shared idle 1080p "+file);
     }
-    internal static void Record(Camera cam,string encoder,string file,int w,int h,int frames,Action<int> frame,string labels=""){
+    internal static void Record(Camera cam,string encoder,string file,int w,int h,int frames,Action<int> frame,string labels="",int fps=30){
         if(!Path.IsPathRooted(encoder)||!File.Exists(encoder)||
             !Path.GetFileName(encoder).Equals("ffmpeg.exe",StringComparison.OrdinalIgnoreCase))
             throw new FileNotFoundException("Supply a local ffmpeg.exe for MOSS_ENCODER");
@@ -124,7 +124,7 @@ public static class LookStudy {
         pipe.StartInfo=new System.Diagnostics.ProcessStartInfo{
             FileName=encoder,UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardError=true,
             WindowStyle=System.Diagnostics.ProcessWindowStyle.Hidden,
-            Arguments=$"-nostdin -v error -y -f rawvideo -pixel_format rgba -video_size {w}x{h} -framerate 30 -i pipe:0"+
+            Arguments=$"-nostdin -v error -y -f rawvideo -pixel_format rgba -video_size {w}x{h} -framerate {fps} -i pipe:0"+
                 $" -an -vf \"vflip,scale=in_range=full:out_range=tv:out_color_matrix=bt709,format=yuv420p{labels}\""+
                 " -colorspace bt709 -color_primaries bt709 -color_trc bt709 -codec:v libx264 -threads 4 -crf 15 -preset veryfast -movflags +faststart \""+file+"\""};
         if(!pipe.Start())throw new IOException("Encoder failed to start");

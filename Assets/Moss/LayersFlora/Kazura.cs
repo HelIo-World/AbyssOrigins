@@ -37,6 +37,8 @@ public static class Kazura {
             levels[i]=new LOD(i==0?.558f:.003f,new Renderer[]{draw});
         }
         var group=root.AddComponent<LODGroup>();
+        group.fadeMode=LODFadeMode.CrossFade;
+        group.animateCrossFading=true;
         group.SetLODs(levels);
         // The long stems extend far below this observation shelf. Measure the
         // visible rims, not the depth of the plant, for the level switch.

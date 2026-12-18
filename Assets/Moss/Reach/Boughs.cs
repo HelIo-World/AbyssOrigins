@@ -152,15 +152,29 @@ public sealed class Boughs {
         if(Owns(Hut))HomePlace();
         if(Owns(Bath)){
             Place("Spring",BathOrigin,Yaw(Bath)+90,1,true);
-            for(int i=0;i<6;i++){
-                float x=(2*i-5)*2.62f;
-                Place("Elder",On(BathOrigin,Bath,x,9+4*Dice()),Dice()*360,.69f+.41f*Dice(),true);
+            // Two families of roots cling to opposite banks of the seep.
+            // Leave the break in the canopy above the steaming water.
+            void Soak(string id,float x,float z,float size,float sink){
+                Place(id,On(BathOrigin,Bath,x,z)-Vector3.up*(sink*size),360*Dice(),size);
             }
+            Soak("Elder",-12.3f,3.3f,.77f,.29f);
+            Soak("Elder",-9.7f,7.8f,1.28f,.35f);
+            Soak("Elder",-6.32f,8.91f,.46f,.25f);
+            Soak("Elder",-4.88f,13.71f,1.03f,.34f);
+            Soak("Elder",7.03f,10.82f,1.36f,.37f);
+            Soak("Elder",11.93f,7.92f,.69f,.32f);
+            Soak("Lichen",8.31f,6.76f,1.33f,.45f);
+            Soak("Lichen",6.78f,5.22f,.61f,.43f);
+            Soak("Fern",5.24f,5.46f,.76f,.056f);
+            Soak("Coil",5.65f,4.97f,.5f,.041f);
+            Soak("Fern",-7.1f,5.83f,.71f,.066f);
         }
         if(Owns(Ford))Place("Shallow",Square(Ford,0),Yaw(Ford),1,true);
         if(Owns(Waves))Massif(Waves,"Wave",22.45f,14);
         if(Owns(Ore))Massif(Ore,"Fossil",17.25f,12);
         if(Owns(Glass))Lightwell();
+        if(Owns(Field))SpringHead();
+        Seams();
         if(Owns(Length-1))Coast();
         Perches();
         Passages();
@@ -271,14 +285,16 @@ public sealed class Boughs {
             float bias=Random01(key,849);
             m.m11*=p.name switch{
                 "Vault"=>1+.11f*bias,
-                "Chute" or "Elder"=>.92f+.17f*bias,
-                "Crystal" or "Crooked" or "Spiral"=>.83f+.31f*bias,
+                "Chute"=>.77f+.41f*bias,
+                "Elder"=>p.anchor?.94f+.18f*bias:.72f+.44f*bias,
+                "Crystal" or "Crooked" or "Spiral"=>.67f+.58f*bias,
                 _=>.88f+.225f*bias
             };
             // Keep a buried foot while letting the broken tips lean and
             // intersect. Avoid a repeated straight line on the skyline.
             float pitch=p.name switch{
-                "Crooked"=>.174f,"Chute"=>.092f,"Spiral"=>.083f,"Crystal"=>.118f,_=>0f
+                "Crooked"=>.29f,"Chute"=>.181f,"Spiral"=>.18f,"Crystal"=>.235f,
+                "Elder" when !p.anchor=>.136f,"Fern" or "Coil"=>.33f,_=>0f
             };
             if(pitch>0){
                 float a=(2*Random01(key,321)-1)*pitch;
@@ -345,55 +361,169 @@ public sealed class Boughs {
             }
         }
     }
-    void Massif(int s,string key,float stride,float offset){
-        for(int i=-1;i<=1;i++){
-            float t=s+stride*i;
-            Place(key,Surface(t,offset+3.2f*Abs(i))-Vector3.up*.21f,Yaw(t)+90+12*i,i==0?1: .86f,true);
+    // These ribs extend *across* the falling ground, including the first
+    // few metres in front of the survey view. Their exposed roots split and
+    // disappear, rather than making another avenue along the inside rim.
+    void Seams(){
+        void Toe(int at,string kind,float delta,float across,float size,float turn,float sink){
+            float s=at+delta;
+            if(!Owns(s))return;
+            var a=Cross(s);
+            float u=Clamp(across-a.trail*.72f,.7f-a.l,a.h-.7f);
+            if(!Seed(kind,s,u,size,Yaw(s)+turn,sink,true))
+                Seed(kind,s,Clamp(u+Sign(u)*.74f,.58f-a.l,a.h-.58f),size*.78f,Yaw(s)+turn+21,sink,true);
         }
+        if(Abs(cell*Step+16-Blue)<57){
+            Toe(Blue,"Spiral",-23.6f,8.8f,1.09f,129,.58f);
+            Toe(Blue,"Spiral",-19.7f,5.82f,.42f,114,.61f);
+            Toe(Blue,"Slate",-15.44f,3.52f,.92f,-123,.77f);
+            Toe(Blue,"Crystal",-13.6f,1.83f,.25f,72,.47f);
+            Toe(Blue,"Crystal",-12.7f,-2.3f,.53f,-49,.41f);
+            Toe(Blue,"Spiral",-9.3f,-7.68f,1.34f,-34,.71f);
+            Toe(Blue,"Crystal",-8.63f,-4.06f,.86f,-62,.35f);
+            Toe(Blue,"Spiral",4.81f,6.55f,1.73f,-83,.96f);
+            Toe(Blue,"Spiral",7.76f,9.73f,.91f,-129,.71f);
+            Toe(Blue,"Crystal",6,3.85f,1.09f,107,.45f);
+            Toe(Blue,"Slate",9.12f,2.94f,.43f,152,.62f);
+            Toe(Blue,"Crystal",13.2f,-2.86f,.72f,-46,.58f);
+            Toe(Blue,"Spiral",15.26f,-4.48f,.75f,160,.85f);
+            Toe(Blue,"Crystal",17.9f,-5.84f,.75f,-81,.58f);
+        }
+        if(Abs(cell*Step+16-Bones)<58){
+            Toe(Bones,"Crooked",-20,-10.3f,1.33f,111,.63f);
+            Toe(Bones,"Crooked",-15.6f,-8.73f,.63f,136,.75f);
+            Toe(Bones,"Slate",-13,-4.6f,1.11f,52,.87f);
+            Toe(Bones,"Lichen",-9.83f,-2.32f,.47f,-61,.48f);
+            Toe(Bones,"Crooked",.9f,6.6f,1.52f,24,.78f);
+            Toe(Bones,"Lichen",1.97f,2.71f,.89f,34,.44f);
+            Toe(Bones,"Crooked",5.4f,11.82f,.86f,61,.57f);
+            Toe(Bones,"Crooked",10.6f,-6.93f,.93f,-132,.57f);
+            Toe(Bones,"Crooked",14.2f,-10.77f,1.62f,-116,.64f);
+            Toe(Bones,"Slate",8.6f,-3.6f,.66f,-64,.46f);
+            Toe(Bones,"Lichen",9.6f,-1.92f,.43f,-24,.46f);
+            Toe(Bones,"Crooked",18.84f,-18.68f,.71f,-72,.43f);
+            Toe(Bones,"Elder",21.64f,3.88f,.88f,-88,.63f);
+        }
+        // The exposed tips of two buried ice beds reappear beyond a wind
+        // hollow. Keep the outlook itself low and the spray clear.
+        if(cell*Step>17920){
+            Toe(18078,"Slate",-2.4f,6.37f,.91f,-34,.62f);
+            Toe(18078,"Crystal",1.27f,3.23f,.79f,19,.47f);
+            Toe(18078,"Slate",2.38f,1.87f,.42f,-37,.51f);
+            Toe(18078,"Crystal",4.43f,-3.62f,.41f,31,.62f);
+            Toe(18078,"Crystal",6.18f,-6.18f,1.14f,28,.61f);
+            Toe(18078,"Chute",12.61f,-8.71f,.63f,51,.88f);
+            Toe(18248,"Slate",-10.3f,-6.88f,.62f,-32,.41f);
+            Toe(18248,"Crystal",-8.71f,-4.8f,.79f,43,.59f);
+            Toe(18248,"Slate",-6.58f,-3.44f,.29f,108,.54f);
+            Toe(18248,"Crystal",7.72f,2.29f,.35f,19,.55f);
+            Toe(18248,"Slate",8.31f,4.99f,.84f,101,.54f);
+            Toe(18248,"Crystal",11.33f,6.21f,.79f,15,.49f);
+            Toe(Length,"Slate",-23.24f,-5.61f,.74f,119,.52f);
+            Toe(Length,"Crystal",-22.51f,-4.17f,.36f,-16,.55f);
+            Toe(Length,"Slate",-11.18f,-6.41f,.33f,97,.35f);
+        }
+        if(Abs(cell*Step+16-13824)<51||Abs(cell*Step+16-16896)<51||Abs(cell*Step+16-Jets)<51){
+            bool north=cell*Step>16000;
+            int at=north?16896:cell*Step>14500?Jets:13824;
+            bool steam=at==Jets;
+            float sign=steam?-1:1;
+            Toe(at,"Slate",-16.38f,3.73f*sign,1.04f,106,.62f);
+            Toe(at,north?"Crystal":"Slate",-12.5f,2.47f*sign,.48f,93,.57f);
+            Toe(at,"Chute",-8.38f,-6.62f,1.15f,-74,.51f);
+            Toe(at,north?"Crystal":"Slate",-6.23f,-3.44f,.76f,-53,.53f);
+            Toe(at,"Slate",-5.34f,-1.72f,.28f,-84,.36f);
+            Toe(at,"Slate",6.48f,-4.86f*sign,1.08f,42,.75f);
+            Toe(at,north?"Crystal":"Slate",9.12f,-2.68f*sign,.72f,19,.62f);
+        }
+    }
+    void SpringHead(){
+        // Old weathered stones gather on two different shelves. A low line
+        // of white flowers slips through the opening and around the roots.
+        void Bank(string kind,float x,float z,float scale,float turn,float deep){
+            x+=BrookField.X;
+            float s=At(x,z,Field),u=Sqrt(x*x+z*z)-Cross(s).r;
+            Seed(kind,s,u,scale,turn,deep);
+        }
+        Bank("Lichen",-23.82f,-.65f,1.07f,76,.35f);
+        Bank("Lichen",-25.42f,-1.27f,.48f,-21,.34f);
+        Bank("Coil",-24.1f,-1.92f,.39f,12,.05f);
+        Bank("Fern",-25.58f,-2.2f,.51f,213,.07f);
+        Bank("Fern",-26.12f,-1.93f,.33f,18,.09f);
+        Bank("Lichen",-18.96f,-8.54f,.62f,-131,.52f);
+        Bank("Lichen",-17.33f,-8.38f,.28f,133,.29f);
+        Bank("Fern",-18.6f,-7.24f,.47f,-117,.067f);
+        Bank("Fern",-18.31f,-7.38f,.26f,146,.04f);
+        Bank("Elder",-23.8f,-13.7f,.8f,70,.49f);
+        Bank("Lichen",-22.2f,-11.2f,1.32f,124,.62f);
+        Bank("Lichen",-14.42f,-2.68f,.54f,22,.51f);
+        Bank("Fortitude",-14.67f,-3.57f,.95f,40,.095f);
+        Bank("Coil",-13.68f,-3.36f,.31f,179,.03f);
+        Bank("Lichen",-19.4f,6.2f,1.47f,18,.4f);
+    }
+    void Massif(int s,string key,float stride,float offset){
+        bool amber=key=="Fossil";
+        // A fallen flank, a main exposure and a receding fragment, all cut
+        // through the same bed. Keep the hero face turned toward its lookout.
+        void Face(float shift,float width,float size,float turn,float bury){
+            float t=s+shift;
+            float u=Min(width,Cross(t).h-1.32f);
+            Seed(key,t,u,size,Yaw(t)+turn,bury,true);
+        }
+        Face(amber?-1.72f:1.7f,offset,1.03f,amber?83:94,.38f);
+        Face(-stride*.83f,offset*.69f,amber?.62f:.55f,amber?117:64,.74f);
+        Face(stride*1.11f,offset*1.29f,amber?.87f:.71f,amber?43:135,.91f);
+        Seed(amber?"Slate":"Lichen",s+9.7f,4.6f,.88f,Yaw(s)+34,.28f);
+        Seed(amber?"Crystal":"Fern",s+8.87f,3.41f,.57f,Yaw(s)+126,.22f);
     }
     void Lightwell(){
-        // Two banks facing away from the opening. A walkable strip of light
-        // is left between their footings and the canopy above the walker.
-        for(int k=-2;k<=2;k++){
-            float t=Glass+k*12.3f;
-            Place("Crooked",Surface(t,11.8f)-Vector3.up*.63f,Yaw(t)+88+12*k,1.65f-.16f*Abs(k),true);
-            float shape=Dice();
-            // A single opening with flanking fractured ribs, not a row
-            // of identical stone windows. Keep the ridge of the route clear.
-            float reach=Min(Cross(t).l-1.4f,12.5f);
-            if(k==1)Place("Chute",Surface(t,-reach)-Vector3.up*.25f,Yaw(t)-74,1.39f,true);
-            else if(k!=-1&&reach>6f)
-                Place(k==0?"Slate":"Crooked",Surface(t,-reach)-Vector3.up*.91f,Yaw(t)-46+21*k,.62f+.39f*shape,true);
+        // Leave a single window in a tilting, interrupted spine.
+        void Rib(string name,float ds,float u,float scale,float yaw,float bury){
+            float s=Glass+ds;
+            var a=Cross(s);
+            u=Clamp(u,1.26f-a.l,a.h-1.39f);
+            Seed(name,s,u,scale,Yaw(s)+yaw,bury,true);
         }
+        Rib("Crooked",-27,8.7f,.79f,12,.83f);
+        Rib("Slate",-15.7f,7.12f,1.27f,-51,.51f);
+        Rib("Crooked",-9.64f,14.7f,1.58f,118,.68f);
+        Rib("Crooked",1.38f,10.2f,1.4f,78,.64f);
+        Rib("Crooked",22.9f,8.96f,1.8f,89,.55f);
+        Rib("Slate",16.4f,4.8f,.61f,137,.24f);
+        Rib("Crooked",-22,-8.93f,.83f,-9,.61f);
+        Rib("Slate",-14.1f,-6.4f,.55f,-18,.27f);
+        Rib("Slate",3.4f,-13.1f,1.03f,-46,.76f);
+        Rib("Chute",12.3f,-12.5f,1.39f,-74,.18f);
+        Rib("Crooked",19.5f,-7.19f,.67f,-33,.75f);
     }
+
     public Plant post;
     void Post(){
-        int start=cell*Step, stop=Closest(start+Step*.5f);
-        float s=Book[stop].s+9;
-        bool mast=Owns(s);
-        int j=ShelfAt(start+16);
-        if(!mast&&j>=0&&Owns(Abs(Shelves[j])-3)){
-            mast=true;s=Abs(Shelves[j])-3;
-        }
-        if(!mast){
-            if(cell%2==0)return;
-            s=start+9+14*Random01(cell,47);
-            if(Abs(s-Book[stop].s)<19||j>=0&&Abs(s-Abs(Shelves[j]))<19)return;
-        }
-        if(s<19||Abs(s-Ford)<15||s>=Length-4||s<Hut+8&&s>Hut-7)return;
-        float side=j>=0?Sign(Shelves[j]):(Random01(cell,512)>.5f?-1:1);
+        // Only the shelter approaches, difficult junctions and a handful of
+        // surviving survey cairns get human marks. Their feet favour a rock,
+        // not a repeating offset from the centre of the route.
+        int start=cell*Step,stop=Closest(start+16),j=ShelfAt(start+16);
+        bool near=Owns(Book[stop].s)&&stop is 1 or 7 or 8 or 10 or 14 or 16 or 23 or 25;
+        bool fork=j>=0&&Owns(Abs(Shelves[j]))&&Random01(j,231)<.39f;
+        if(!near&&!fork&&Random01(cell,455)>.092f)return;
+        float s=near?Book[stop].s+5+8*Random01(stop,42):fork?Abs(Shelves[j])-5:start+4+23*Random01(cell,47);
+        if(s<34||Abs(s-Ford)<15||s>=Length-17||Abs(s-Field)<60||Abs(s-Hut)<8)return;
+        float side=fork?Sign(Shelves[j]):(Random01(cell,512)>.54f?-1:1);
         if(stop==Home||stop==7||stop==11||stop==23)side=-1;
-        float k=mast?.813f:.97f;
-        for(int m=0;m<6;m++){
-            float t=s+(m/2)*1.55f;
-            float u=side*(m%2==0?1:-1)*(1.55f+Random01(m+cell,123)*.31f);
+        float k=(near?.78f:.84f)*(.76f+.49f*Random01(cell,187));
+        for(int m=0;m<5;m++){
+            float t=s+4*Random01(cell,m+432)-2;
+            float u=side*(1.73f+Random01(cell,m+147)*3.18f);
+            var a=Cross(t);
+            if(u>a.h-.6f||u<.6f-a.l||Abs(a.pocket)>.1f)continue;
             var p=Surface(t,u);
-            if(Space(p.x,p.z,1)<.286f)continue;
-            var a=Surface(t+3.3f)-Surface(t-1.1f);
-            post=new Plant(mast?"Pilgrim":"Cairn",p,Atan2(a.x,a.z)*Rad2Deg,k);
+            if(Space(p.x,p.z,1)<.41f)continue;
+            var dir=Surface(t+3.3f)-Surface(t-1.1f);
+            post=new Plant(near?"Pilgrim":"Cairn",p,Atan2(dir.x,dir.z)*Rad2Deg+(Random01(cell,11)-.5f)*39,k);
             return;
         }
     }
+
     void Perches(){
         int j=ShelfAt(cell*Step+16);
         if(j<0)return;
@@ -430,30 +560,42 @@ public sealed class Boughs {
             20=>("Chute","Crooked"),
             _=>("Crystal","Tide")
         };
-        float twist=Random01(s,912)*17;
-        PlantAt(a,a=="Wave"?-13.7f:a=="Fossil"?-9.75f:-7.64f,u*.711f,a=="Wave"?.74f:.81f+Random01(s,882)*.273f,7+twist,.44f);
-        PlantAt(b,b=="Fossil"?10.3f:8.38f,u*.74f,.77f+Random01(s,893)*.24f,-24+twist,.29f);
-        for(int m=0;m<7;m++){
-            float sign=m%2==0?-1:1;
-            float distance=4.2f+Random01(s,m+90)*2.25f;
-            float extent=.38f+Random01(s,m+11)*.48f;
-            bool crag=cold||s<350||s>10700||s>5500&&s<6520;
-            string kind=crag?(m%3==0?"Crystal":"Slate"):(m%3==0?"Lichen":m%2==0?"Glow":"Fern");
-            float edge=m<=2?.825f:.529f;
-            PlantAt(kind,distance*sign,u*edge,extent,-43+Random01(s,m+3)*156,crag?.46f:.063f);
+        // In most alcoves the outcrop is one broken flank. Some have a
+        // smaller remnant on the opposite flank or nothing there at all.
+        float lean=Random01(s,1277)<.53f?1:-1;
+        float along=lean*(a=="Wave"?14.8f:a=="Fossil"?11.84f:7.17f+Random01(s,711)*4.8f);
+        float twist=Random01(s,912)*118-59;
+        float core=.47f+Random01(s,731)*.379f;
+        PlantAt(a,along,u*core,a=="Wave"?.69f:.68f+Random01(s,882)*.42f,twist,.47f);
+        float echo=Random01(s,831);
+        if(echo>.22f){
+            float where=echo<.69f?along+lean*3.93f:-lean*(b=="Fossil"?11.85f:7.65f);
+            PlantAt(b,where,u*(.33f+Random01(s,833)*.49f),.36f+Random01(s,893)*.52f,-38+twist,.4f);
+        }
+        bool crag=cold||s<350||s>10700||s>5500&&s<6520;
+        int count=3+(int)(Random01(s,498)*8);
+        for(int m=0;m<count;m++){
+            float k=Random01(s,m+90),r=Random01(s,m+798);
+            float side=r>.73f?-lean:lean;
+            float distance=4.3f+Abs(along)*k*.68f;
+            float extent=(.25f+Random01(s,m+11)*.49f)*(.69f+.48f*k);
+            string kind=crag?(r<.25f?"Crystal":"Slate"):(r<.32f?"Lichen":r<.64f?"Glow":"Fern");
+            float lip=side==lean?core:.49f;
+            float edge=Clamp(lip+.39f*(Random01(s,m+17)-.5f)-.24f*(1-k),.16f,.91f);
+            PlantAt(kind,distance*side,u*edge,extent,twist-78+Random01(s,m+3)*156,crag?.41f:.08f);
         }
     }
     void Passages(){
         if(Owns(376)){
             var turn=Yaw(376);
             // Broken masonry of the fault opens into a fern-lined balcony.
-            for(int i=-1;i<=1;i+=2){
-                int s=376+8*i;float u=Max(3,Cross(s).l*.78f);
-                Place("Slate",Surface(s,-u)-Vector3.up*1.07f,turn+61*i,1.35f,true);
-                Place("Lichen",Surface(s-i,-u+.65f)-Vector3.up*.45f,turn-55*i,.89f);
-                Place("Fern",Surface(s-2*i,1-u),turn-120*i,.83f);
-                Place("Glow",Surface(s-3*i,.85f-u),turn+36*i,.73f);
-            }
+            Seed("Slate",365.3f,-4.67f,1.24f,turn+91,.68f,true);
+            Seed("Lichen",367.87f,-3.91f,.83f,turn+54,.52f);
+            Seed("Fern",369.26f,-2.52f,.73f,turn+135,.075f);
+            Seed("Glow",370.31f,-2.17f,.62f,turn+38,.05f);
+            Seed("Slate",383.64f,-3.67f,.67f,turn-12,.58f,true);
+            Seed("Lichen",384.26f,-3.33f,.48f,turn+35,.48f);
+            Seed("Coil",382.42f,-4.32f,.3f,turn-73,.05f);
         }
         if(Owns(Hut)){
             // The approach is framed by one old root. It leaves both the
@@ -461,13 +603,13 @@ public sealed class Boughs {
             Vector3 P(float x,float z)=>On(Door,Hut,x,z);
             float a=Yaw(Hut)+90;
             Place("Vault",P(0,-9.01f)-Vector3.up*.12f,a,1.11f,true);
-            for(int j=0;j<2;j++){
-                int i=2*j-1;
-                Place("Lichen",P(i*3.68f,-10.15f)-Vector3.up*.39f,a-83*i,.82f,true);
-                Place("Fern",P(i*2.49f,-11.12f),a+91*i,.78f);
-                Place("Fern",P(i*2.37f,-10.23f),a+47*i,.89f);
-                Place("Glow",P(i*2.89f,-11.68f),a+67*i,.75f);
-            }
+            Place("Lichen",P(-3.81f,-10.05f)-Vector3.up*.39f,a+72,.93f,true);
+            Place("Fern",P(-2.59f,-11.22f),a-91,.78f);
+            Place("Fern",P(-2.71f,-10.41f),a+47,.42f);
+            Place("Glow",P(-2.09f,-11.83f),a-67,.61f);
+            Place("Lichen",P(4.55f,-7.87f)-Vector3.up*.57f,a-113,.76f,true);
+            Place("Fern",P(3.8f,-9.29f),a+103,.74f);
+            Place("Glow",P(3.35f,-8.97f),a+59,.51f);
         }
         if(Owns(7280)){
             // Flowers spill through the old trunks to the rim.
@@ -476,10 +618,10 @@ public sealed class Boughs {
         }
         if(Owns(10048)){
             // A short, asymmetric canopy bridges the upright stone forest.
-            for(int j=-1;j<=1;j++){
-                float s=10048+10+j*11;
-                Place("Vault",Surface(s)-Vector3.up*.21f,Yaw(s)+6*j,j==0?1.11f:1.52f,true);
-            }
+            Seed("Vault",10051,-.46f,1.34f,Yaw(10051)+14,.176f,true);
+            Seed("Elder",10062,-6.83f,1.18f,Yaw(10062)-61,.29f,true);
+            Seed("Lichen",10059,-3.96f,1.16f,Yaw(10059)+113,.29f);
+            Seed("Vault",10078,2.06f,.97f,Yaw(10078)-37,.23f,true);
         }
     }
     void Coast(){
@@ -496,10 +638,10 @@ public sealed class Boughs {
         Rib(121,23,.79f,-73);
         Rib(92,42,.92f,-111);
         Rib(73,26,.56f,-91);
-        for(int i=0;i<4;i++){
-            float s=Length-17*i-4;
-            Place("Tide",Surface(s,12.5f)-Vector3.up*.3f,Yaw(s)+82+Dice()*15,1+Dice()*.27f,true);
-        }
+        Seed("Tide",Length-6,11.38f,1.12f,Yaw(Length-6)+71,.34f,true);
+        Seed("Tide",Length-29,16.74f,.75f,Yaw(Length-29)+121,.47f,true);
+        Seed("Tide",Length-41,9.1f,.64f,Yaw(Length-41)+35,.48f,true);
+        Seed("Tide",Length-64,12.9f,1.19f,Yaw(Length-64)+88,.39f,true);
     }
     void HomePlace(){
         Vector3 d=Door;float rot=Yaw(Hut)+90;
@@ -512,17 +654,36 @@ public sealed class Boughs {
         Place("Elder",FieldPoint(14.5f,1.8f),rot-17,.94f,true);
         Place("Elder",FieldPoint(-10.8f,-8.1f),rot-23,.92f,true);
         Place("Elder",FieldPoint(11.2f,-7.6f),rot+66,.88f,true);
-        for(int j=-2;j<=2;j++)
-            Place("Elder",FieldPoint(7.14f*j,32+Dice()*3),Dice()*360,1.16f+Dice()*.62f,true);
-        for(int j=0;j<19;j++){
-            int row=j%4;
-            float x=(3.7f+row*2.07f+.82f*Dice())*(j%8<4?-1:1);
-            float z=23+(j/4-2)*2.69f+Dice();
-            var p=FieldPoint(x,z);
-            Place("Marker",p,rot+Dice()*52-26,.61f+Dice()*.64f,true);
-            for(int i=0;i<3;i++)
-                Place("Fortitude",FieldPoint(x-.4f+Dice()*.82f,z-.39f-.33f*Dice()),360*Dice(),.81f+Dice()*.6f);
+        // Quiet gap to the sky over the memorial. Stones are hand placed,
+        // but they grew outwards from the roots over time in small families.
+        void Grove(float x,float z,float size){
+            Place("Elder",FieldPoint(x,z)-Vector3.up*(size*.23f),360*Dice(),size);
         }
+        Grove(-15.71f,22.48f,.91f);
+        Grove(-12.31f,27.13f,1.61f);
+        Grove(-6.87f,28.6f,.71f);
+        Grove(-5.03f,35.87f,1.32f);
+        Grove(6.78f,34.32f,1.72f);
+        Grove(11.81f,30.48f,1.03f);
+        Grove(14.3f,26.92f,.62f);
+        void Stones(float x,float z,float axis,int count){
+            float dx=Cos(axis),dz=Sin(axis);
+            for(int j=0;j<count;j++){
+                float off=(j-(count-1)*.5f)*1.77f+.35f*(Dice()-.5f);
+                float bank=.91f*(Dice()-.5f);
+                float a=x+off*dx-bank*dz,b=z+off*dz+bank*dx;
+                Place("Marker",FieldPoint(a,b),rot+Dice()*43-21+axis*9,.59f+Dice()*.59f,true);
+                int flowers=1+(int)(4*Dice());
+                for(int i=0;i<flowers;i++)
+                    Place("Fortitude",FieldPoint(a-.53f+Dice()*1.06f,b-.29f-.52f*Dice()),360*Dice(),.62f+Dice()*.69f);
+            }
+        }
+        Stones(-5.7f,17.47f,-.62f,3);
+        Stones(-7.01f,21.13f,.13f,5);
+        Stones(-5.24f,25.02f,.48f,2);
+        Stones(5.23f,19.31f,-.03f,2);
+        Stones(8.91f,21.11f,.98f,3);
+        Stones(6.05f,25.43f,-.39f,4);
         for(int i=0;i<32;i++){
             float x=(i%2==0?1:-1)*(2.75f+Dice()*6.5f);
             float z=-2.9f-Dice()*8.53f;
@@ -559,37 +720,131 @@ public sealed class Boughs {
     }
 
 
+    // Solid placement follows the same tilted, embedded mesh and layered
+    // footprint as the camera and motor. Leave a body-width of slack through
+    // bends, rather than excluding a fixed fraction of each bank.
+    bool Seed(string kind,float s,float u,float size,float yaw,float bury,bool key=false){
+        var f=Cross(s);
+        if(u<.34f-f.l||u>f.h-.34f)return false;
+        if(f.pocket*Sign(u)>.17f)return false;
+        var p=Surface(s,u)-Vector3.up*bury*size;
+        var item=new Plant(kind,p,yaw,size,key);
+        if(Profile.Find(kind,out var shape)){
+            var test=new Root(item,cell,shape);
+            float span=Min(14,size*shape.radius*1.32f+2.4f);
+            float air=.66f+.21f*Random01(RoundToInt(s*17),213);
+            for(float dt=-span;dt<span+.5f;dt+=.5f){
+                float t=s+dt;
+                var q=Cross(t);
+                var foot=Out(t)*q.r;
+                if(!test.Near(foot.x,foot.z,air+.5f))continue;
+                if(test.Gap(foot.x,foot.z,Rise(t,0,q),0,.015f,1.82f,.26f,air+.08f)<air)return false;
+            }
+            roots.Add(test);
+        }else if(Abs(u)<.55f&&size>.51f&&kind!="Fortitude")return false;
+        plants.Add(item);
+        return true;
+    }
+    static bool Reserved(float s){
+        return s<24||Abs(s-Hut)<40||Abs(s-Bath)<17||Abs(s-Ford)<15||Abs(s-Field)<46||
+            Abs(s-376)<13||Abs(s-Eggs)<13||Abs(s-Spikes)<16||Abs(s-Plates)<26||
+            Abs(s-18248)<11||s>Length-32;
+    }
+    // Inside bends catch an irregular fan of scree or a colony of plants.
+    // The largest root may sit right on the old, unbent centreline. Trailing
+    // chips and low leaves can be stepped over on the far side of the seam.
+    void Spur(float s,int band,bool major){
+        if(Reserved(s))return;
+        var a=Cross(s);
+        int stop=Closest(s);
+        if(Abs(s-Book[stop].s)<6.4f)return;
+        float side=Abs(a.trail)>.64f?-Sign(a.trail):(Dice()<.5f?-1:1);
+        if(Abs(s-Acid)<23||Abs(s-Jets)<21)side=-1;
+        float bank=side<0?a.l:a.h;
+        if(bank<2.5f)return;
+        float vigor=.53f+Dice()*.54f+.34f*a.fan;
+        float v=Dice(),turn=Yaw(s)+82*side-74+Dice()*151;
+        bool wet=band==2||band==3||band==7||band==8;
+        bool ice=band>=9||band==6;
+        string kind=band switch {
+            1=>v<.69f?"Slate":"Chute",
+            2 or 3=>v<.37f?"Lichen":v<.53f?"Elder":v<.78f?"Spore":"Coil",
+            5=>v<.73f?"Crystal":"Slate",
+            6=>v<.25f?"Spiral":v<.71f?"Crystal":"Slate",
+            7=>v<.24f?"Elder":v<.78f?"Lichen":"Coil",
+            8=>v<.43f?"Crooked":v<.67f?"Lichen":v<.78f?"Elder":"Slate",
+            9=>v<.38f?"Slate":v<.57f?"Crystal":v<.76f?"Crooked":"Chute",
+            _=>v<.48f?"Slate":"Crystal"
+        };
+        bool tall=kind is "Elder" or "Crooked" or "Chute" or "Spiral";
+        bool leaf=kind=="Coil";
+        float size=vigor*(major?1:.65f)*(tall?.82f:leaf?.55f:.68f);
+        float gap=tall?3.31f:kind=="Spore"?1.16f:leaf?.79f:1.81f;
+        float u=Clamp(Max(Abs(a.trail),.62f+gap*size)+Dice()*.71f,1,bank-.52f);
+        float cover=leaf?.05f:tall?.34f:kind=="Spore"?.09f:.31f;
+        for(int attempt=0;attempt<3;attempt++){
+            if(Seed(kind,s,u*side,size,turn,cover))break;
+            u=Min(bank-.63f,u+.58f);
+            size*=.81f;
+        }
+        float sweep=Dice()>.43f?1:-1;
+        int count=(int)(2+4*vigor+Dice()*3);
+        for(int j=0;j<count;j++){
+            float d=(.13f+.87f*Dice());
+            float t=s+sweep*(d*6.75f-1.8f)+Dice()*.94f;
+            float r=side*(u*(1.05f-d*.76f)+2.66f*Dice()-1.3f);
+            if(Abs(t-Book[Closest(t)].s)<4.83f||Reserved(t))continue;
+            float k=Dice();
+            string id=wet?(k<.18f?"Lichen":k<.45f?band==7?"Fortitude":"Glow":k<.82f?"Fern":"Coil"):
+                           k<.57f?"Slate":ice||band==5?"Crystal":"Slate";
+            bool hard=id is "Lichen" or "Slate" or "Crystal";
+            float dim=(.44f+Dice()*.78f)*Lerp(1,.42f,d);
+            float scale=hard?(id=="Crystal"?.31f:.425f):id=="Coil"?.41f:1;
+            Seed(id,t,r,dim*scale,turn+Dice()*96-53,hard?.29f:.062f);
+        }
+    }
+    // A mature canopy needs space. Comparing fixed priorities rather than
+    // loaded neighbours keeps the same opening when arriving from either side.
+    static bool ArchClearing(int cell){
+        static uint Priority(int i)=>Mix(unchecked((uint)(i*16777619+78)));
+        uint key=Priority(cell);
+        if(key>.08f*uint.MaxValue)return false;
+        for(int i=cell-4;i<=cell+4;i++)
+            if(i!=cell&&Priority(i)<key)return false;
+        return true;
+    }
     void Roadside(int n){
-        int band=Zone(n*Step+16);
-        // Shift the rhythm of each stretch. Rows of consecutive identical
-        // crowns lose the scale of the fault when seen from the next turn.
-        int amount=band switch{1=>10,2=>26,3=>19,5=>26,6=>15,7=>13,8=>14,_=>11};
+        int start=n*Step;
+        int band=Zone(start+16);
+        // Broken belts of mature growth. Seed output varies with habitat, not
+        // with the sector index or the order in which the player approaches.
+        float density=Fade(-.7f,.74f,Noise(start*.025f,71.37f));
+        int amount=(int)((.53f+.96f*density)*(band switch{
+            1=>11,2=>22,3=>18,5=>17,6=>11,7=>12,8=>13,_=>10}));
         for(int i=0;i<amount;i++){
-            float s=(n+Dice())*Step;
-            if(s<22||Abs(s-Hut)<39||Abs(s-Bath)<14||Abs(s-Ford)<13||Abs(s-Glass)<27)continue;
+            float s=start+Dice()*Step;
+            if(s<22||Abs(s-Hut)<39||Abs(s-Bath)<16||Abs(s-Ford)<14||Abs(s-Glass)<21)continue;
             var a=Cross(s);
-            bool right=Dice()<.63f;
-            if(!right&&(Abs(s-18248)<12||s>Length-31||Abs(s-376)<12||Abs(s-Eggs)<10||Abs(s-Spikes)<15||Abs(s-Plates)<29))continue;
-            if(right&&(Abs(s-Acid)<19||Abs(s-Jets)<16||Abs(s-Waves)<32||Abs(s-Ore)<25||s>Length-62))continue;
-            float side=right?1:-1;
-            float limit=right?a.h:a.l;
-            float power=Dice(),r=Dice(),u=limit*Lerp(.31f,.99f,power);
-            float flat=Yaw(s)+90*side;
-            float turn=flat-25+50*Dice();
-            if(u<1.66f)continue;
-            if(a.pocket*side>.36f)continue;
-            float dim=.44f+Dice()*.72f;
+            bool outer=Dice()<.54f+.28f*Noise(.023f*s,71.74f);
+            if(!outer&&(Abs(s-18248)<12||s>Length-31||Abs(s-376)<12||Abs(s-Eggs)<10||Abs(s-Spikes)<15||Abs(s-Plates)<29))continue;
+            if(outer&&(Abs(s-Acid)<19||Abs(s-Jets)<16||Abs(s-Waves)<32||Abs(s-Ore)<25||s>Length-62))continue;
+            float side=outer?1:-1;
+            float limit=outer?a.h:a.l;
+            float power=Dice(),r=Dice(),u=limit*Lerp(.044f,.985f,power);
+            float turn=Yaw(s)+90*side+(Dice()-.5f)*183;
+            if(a.pocket*side>.17f)continue;
+            float dim=.41f+Dice()*.84f;
             string id;
             switch(band){
                 case 1:id=r<.61f?"Slate":r<.85f?"Chute":"Coil";break;
                 case 2:case 3:
-                    id=r<.06f&&right?"Elder":r<.11f?"Spore":r<.22f?"Coil":r<.35f?"Lichen":r<.42f?"Glow":r<.53f?"Fortitude":"Fern";break;
-                case 5:id=r<.65f?"Crystal":r<.91f?"Slate":"Glow";break;
-                case 6:id=r<.39f?"Spiral":r<.63f?"Crystal":"Slate";break;
+                    id=r<.115f?"Elder":r<.18f?"Spore":r<.262f?"Coil":r<.46f?"Lichen":r<.56f?"Glow":r<.63f?"Fortitude":"Fern";break;
+                case 5:id=r<.56f?"Crystal":r<.88f?"Slate":"Glow";break;
+                case 6:id=r<.23f?"Spiral":r<.57f?"Crystal":"Slate";break;
                 case 7:
-                    if(limit>22&&power<.68f)continue;
-                    id=r<.19f?"Lichen":r<.28f&&right?"Elder":r<.49f?"Coil":"Fortitude";break;
-                case 8:id=r<.56f?"Crooked":r<.78f?"Slate":r<.84f?"Elder":"Fern";break;
+                    if(Abs(s-Field)<49&&(!outer||u<6))continue;
+                    id=r<.32f?"Lichen":r<.485f?"Elder":r<.575f?"Coil":"Fortitude";break;
+                case 8:id=r<.46f?"Crooked":r<.67f?"Slate":r<.8f?"Elder":"Fern";break;
                 case 9:
                     if(Abs(s-16896)<37||Abs(s-13824)<35){
                         if(u>5.5f||r<.21f)continue;
@@ -597,21 +852,35 @@ public sealed class Boughs {
                         dim*=.58f;
                         break;
                     }
-                    id=r<.33f?"Chute":r<.53f?"Crystal":r<.77f?"Slate":"Crooked";break;
-                default:id=r<.23f?"Tide":r<.64f?"Slate":"Crystal";break;
+                    id=r<.31f?"Chute":r<.48f?"Crystal":r<.75f?"Slate":"Crooked";break;
+                default:id=r<.18f?"Tide":r<.6f?"Slate":"Crystal";break;
             }
-            float gap=id switch{"Elder"=>4.62f,"Crooked"=>4.5f,"Spiral"=>3.1f,"Crystal"=>2.24f,
-                "Chute"=>4.8f,"Tide"=>7.4f,"Lichen" or "Slate"=>2.6f,"Spore"=>1.32f,_=>.56f};
-            if(id=="Crooked"||id=="Spiral")dim*=1.25f;
-            if(id=="Crystal")dim*=band==5?1.18f:.72f;
-            if(u<gap*dim+1.76f)continue;
-            Vector3 at=Surface(s,side*u);float bury=gap>1.4f?.22f*dim:.028f;
-            Place(id,at-Vector3.up*bury,turn,dim);
+            if(Abs(s-Book[Closest(s)].s)<5&&u<(outer?3.8f:5.68f))continue;
+            if(id=="Crooked"||id=="Spiral")dim*=1.18f;
+            if(id=="Crystal")dim*=band==5?1.03f:.68f;
+            if(id=="Coil"&&u<1.5f)dim*=.38f;
+            float bury=id is "Fern" or "Glow" or "Coil" or "Fortitude" or "Spore"?.043f:.243f;
+            Seed(id,s,side*u,dim,turn,bury);
         }
-        if(Abs(n*Step-Hut)>48&&Abs(n*Step-Bath)>31&&(band==2||band==7||band==8)&&Dice()<.24f){
-            float k=n*Step+11;
-            if(ShelfAt(k)<0&&Abs(k-Ford)>32&&Cross(k).l>7&&Cross(k).h>7)
-                Place("Vault",Surface(k)-Vector3.up*.29f,Yaw(k),.94f+Dice()*.41f);
+        // Find a fold within the strip, not a regularly spaced midpoint.
+        int colonies=(density<.16f&&Dice()<.67f?0:1)+(Dice()<.47f?1:0)+(Dice()<.15f?1:0);
+        for(int j=0;j<colonies;j++){
+            float best=-1,where=0;
+            for(int k=0;k<(j==0?5:2);k++){
+                float s=start+Dice()*Step;
+                var a=Cross(s);
+                float score=Abs(a.trail)*.6f+a.fan+Dice()*.91f;
+                if(Abs(s-Book[Closest(s)].s)<5||score<best)continue;
+                where=s;best=score;
+            }
+            if(best>=0)Spur(where,band,j==0);
+        }
+        if((band==2||band==7||band==8)&&ArchClearing(n)){
+            float sink=.271f+.05f*Dice();
+            float s=start+4+24*Dice();
+            if(Abs(s-Hut)<135||Abs(s-7280)<135||Abs(s-10051)<135)return;
+            if(!Reserved(s)&&ShelfAt(s)<0&&Abs(s-Book[Closest(s)].s)>21&&Cross(s).l>7&&Cross(s).h>7)
+                Seed("Vault",s,Dice()*1.84f-.92f,1.01f+Dice()*.24f,Yaw(s)-21+42*Dice(),sink);
         }
     }
 }
