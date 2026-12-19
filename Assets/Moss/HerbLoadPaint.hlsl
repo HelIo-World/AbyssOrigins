@@ -93,6 +93,8 @@
             result=lerp(result,pigmented,_LayerMix.w);
         }
         if(part<=55)result*=shadeFoot(p);
-        return half4(aqua(result,p),1);
+        float3 sceneLit=aqua(result,p);
+        if(part==53||part==54)sceneLit+=lunarBloom(brookLocal(p),c,part==54?1.:1.-smoothstep(.03,.64,i.tex.y))*saturate(1.-distance(p,GetCameraPositionWS())*.031);
+        return half4(sceneLit,1);
     }
 #endif

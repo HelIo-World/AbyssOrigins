@@ -8,6 +8,8 @@ using UnityEngine.Experimental.Rendering;
 public sealed class GardenDraw : ScriptableRendererFeature{
     Draw pass;
     Reserve reserve;
+    CupReflection shallows;
+    StrataDepth strata;
 #if UNITY_EDITOR
     // Isolate the effect of a LOD change without moving the projection or time.
     public static Vector4? selectionProbe;
@@ -16,11 +18,17 @@ public sealed class GardenDraw : ScriptableRendererFeature{
 #endif
     public override void Create(){
         reserve=new Reserve(){renderPassEvent=RenderPassEvent.BeforeRenderingOpaques};
+        strata=new StrataDepth(){renderPassEvent=RenderPassEvent.BeforeRenderingOpaques};
+        shallows=new CupReflection(){renderPassEvent=RenderPassEvent.BeforeRenderingOpaques};
         pass=new Draw();
         // Foliage must contribute to the opaque depth copy for refraction and wash.
         pass.renderPassEvent=RenderPassEvent.BeforeRenderingOpaques+1;
     }
     public override void AddRenderPasses(ScriptableRenderer renderer,ref RenderingData data){
+        var camera=data.cameraData.camera;
+        if(camera.cameraType==CameraType.Game&&camera.TryGetComponent<GalleryWalk>(out var g)&&g.OnLayer)
+            renderer.EnqueuePass(strata);
+        if(shallows.Prepare(data.cameraData.camera))renderer.EnqueuePass(shallows);
         var bank=Planting.active;
         if(!bank||!bank.isActiveAndEnabled||!bank.culling||!bank.material)return;
         if(data.cameraData.cameraType==CameraType.Preview)return;

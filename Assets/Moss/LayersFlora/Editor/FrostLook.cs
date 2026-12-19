@@ -69,7 +69,7 @@ public static partial class LayersFloraBuild {
             var soil=new FourthGround(Blue);
             using var ornaments=new Ornaments(root.transform,c,soil);
             using var cover=new LayersFlora(root.transform,c);
-            var centers=new[]{6795.54f,11055.49f,16898.87f,6834.8f,11079.72f,16876.86f,6804.57f,11113.72f,16855.71f};
+            var centers=new[]{4939.54f,7375.49f,10370.87f,4978.8f,7399.72f,10348.86f,4948.57f,7433.72f,10327.71f};
             var shifts=new[]{-5.9f,8.85f,3.87f,-20.48f,-24.65f,-10.84f,-4.15f,-2.52f,3.25f};
             void Stats(int n){
                 if(n<0)return;

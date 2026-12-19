@@ -15,6 +15,7 @@ public class Focus:MonoBehaviour{
         Wayfarer actor;
         PartyActor guest;
         Transform lastSubject;
+        public Vector3 leftSole,rightSole;
         public float Write(Transform target,bool enabled,bool feet,bool incident,
                            string foot,string direction,string padL,string padR){
             Vector3 pivot=target?target.position:Vector3.zero;
@@ -37,24 +38,43 @@ public class Focus:MonoBehaviour{
             }
             Shader.SetGlobalVector(padL,new Vector4(left.x,left.z-.029f,left.y-.060f,0));
             Shader.SetGlobalVector(padR,new Vector4(other.x,other.z-.029f,other.y-.060f,0));
+            if(enable>0){
+                var center=new Vector3(0,.06f,.029f);
+                leftSole=target.rotation*(left-center);
+                rightSole=target.rotation*(other-center);
+            }
             return enable;
         }
     }
     Contact hero,one,two;
+    readonly WaterSteps wakes=new();
     Transform companionA,companionB;
-    public void Companions(Transform a=null,Transform b=null){
-        companionA=a;companionB=b;
+    internal Transform WalkerA=>companionA;
+    internal Transform WalkerB=>companionB;
+    int leader;
+    public void Companions(Transform a=null,Transform b=null,int lead=0){
+        companionA=a;companionB=b;leader=lead;
     }
     public void Apply(){
         Shader.SetGlobalVector("_LayerMix",new Vector4(surfaces,portrait,atmosphere,wilds));
         float enable=hero.Write(subject,!studio,feet,incident,"_TravelerFoot","_TravelerRight","_PadL","_PadR");
-        if(exploring&&!studio&&companionA&&companionB){
+        bool together=exploring&&!studio&&companionA&&companionB;
+        if(together){
             one.Write(companionA,true,feet,incident,"_WalkerA","_RightA","_PadAL","_PadAR");
             two.Write(companionB,true,feet,incident,"_WalkerB","_RightB","_PadBL","_PadBR");
         }else{
             Shader.SetGlobalVector("_WalkerA",Vector4.zero);
             Shader.SetGlobalVector("_WalkerB",Vector4.zero);
         }
+        bool wading=exploring&&!studio&&feet;
+        if(wading){
+            wakes.Sample(together?leader:0,subject,hero.leftSole,hero.rightSole,time);
+            if(together){
+                wakes.Sample((leader+1)%3,companionA,one.leftSole,one.rightSole,time);
+                wakes.Sample((leader+2)%3,companionB,two.leftSole,two.rightSole,time);
+            }
+        }
+        wakes.Apply(time,wading?(together?3:1):0);
         Shader.SetGlobalFloat("_Breeze",billow?strength*enable:0);
         Shader.SetGlobalFloat("_Finish",finish?1:0);
         Shader.SetGlobalFloat("_Pen",thickness);

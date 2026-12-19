@@ -169,5 +169,39 @@ Shader "Moss/Wildlife/Gouache" {
       #pragma fragment nullColor
       ENDHLSL
    }
+   // Underwater part of a shoal, sharing the deformed vertices and body
+   // colours with the main pass. Project onto the apparent point of exit
+   // from water. Retain eye-space depth for the layered fins.
+   Pass {
+      Name "Submerged"
+      Tags{"LightMode"="CupShoal"}
+      HLSLPROGRAM
+      #pragma target 4.5
+      #pragma vertex insideCup
+      #pragma fragment belowTint
+      #pragma multi_compile_instancing
+      Lit insideCup(Wild a){
+          Lit k=fauna(a);
+          float depth=max(0.,k.key.z-k.p.y);
+          float3 v=GetWorldSpaceNormalizeViewDir(k.p);
+          float2 u=.75*v.xz;
+          float3 bend=k.p;
+          bend.xz+=u*depth*rsqrt(max(.09,1.-dot(u,u)));
+          bend.y+=depth;
+          float4 target=TransformWorldToHClip(bend);
+          k.pos.xy=target.xy*(k.pos.w/max(.001,target.w));
+          return k;
+      }
+      half4 belowTint(Lit i):SV_Target{
+          float depth=i.key.z-i.p.y;
+          clip(depth+.008);
+          float light=saturate(.64+.414*normalize(i.n).y);
+          float3 transmittance=exp2(-max(0.,depth)*float3(4.91,2.72,2.18));
+          float3 pigment=i.dye*(.51+.64*light)*transmittance;
+          float alpha=.973*(1.-smoothstep(.038,.389,depth));
+          return half4(alpha*(pigment+float3(.016,.112,.091)),alpha);
+      }
+      ENDHLSL
+   }
  }
 }

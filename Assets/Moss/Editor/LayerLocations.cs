@@ -40,7 +40,7 @@ public static partial class LayerReview {
                         g.Surveying(spot,Hut,Yaw(Hut)+90+(k==5?-58:k==6?81:k==7?-98:0),k<4?-8:7,k<4?4.3f:2.74f);Fill(g);
                     }
                     else if(token=="Capes"){
-                        int s=18248+new[]{0,0,0,20,36,54,69,87,110}[k];
+                        int s=SeaLip+new[]{0,0,0,20,36,54,69,87,110}[k];
                         var look=LayerSky.Narrows-Square(s,0);
                         float yaw=Atan2(look.x,look.z)*Rad2Deg-Yaw(s);
                         Look(s,-8,k==1?-95:k==2?-63:yaw,11);
@@ -53,7 +53,7 @@ public static partial class LayerReview {
                         Look(Field+new[]{0,0,0,-8,-22,-40,8,21,37}[k],new[]{0,-10,-22,-25,-14,-8,-31,-3,8}[k],
                              new[]{-48,-105,-124,-87,-56,-33,-127,-65,-108}[k],k%3==1?1:7);
                     }else{
-                        float s=new float[]{248,484,1201,2424,4220,6564,9515,13002,17340}[k];
+                        float s=new float[]{248,484,1201,2144,3261,4803,6610,8392,10611}[k];
                         Look(s,0,-19,10);
                     }
                     g.Drive(default,false,default,0,.016f);

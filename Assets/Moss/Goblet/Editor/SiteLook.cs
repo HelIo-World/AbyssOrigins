@@ -18,6 +18,8 @@ public static partial class GobletBuild
         ["Cave"] = new[]{"Crystal","Glow","Spiral"},
         ["Cliff"] = new[]{"Crooked","Chute","Wave"},
         ["Threshold"] = new[]{"Fossil","Support","Tide"},
+        ["Wildflowers"] = new[]{"Dewbell","Emberpod","Nightspray"},
+        ["Pollen"] = new[]{"Saltstar","Mistwing","Cinderwing"},
         ["Hideout"] = new[]{"Hideout"}
     };
 
@@ -31,6 +33,17 @@ public static partial class GobletBuild
         }
         public void Frame(Camera camera) => ForestStudy.AimAt(camera,eye,aim,angle);
     }
+
+    static SiteShot[] Flower(float h)=>new SiteShot[] {
+        new(.63f,h*.86f,-1.61f,0,h*.5f,0,48f),
+        new(-.76f,h+.29f,.35f,0,h*.63f,0,56f),
+        new(.1f,h+1.22f,.14f,0,h*.37f,0,44f)
+    };
+    static SiteShot[] Wings(float span)=>new SiteShot[] {
+        new(.03f,span*1.5f,-.13f,0,0,0,42f),
+        new(span,.64f*span,.52f*span,0,0,0,49f),
+        new(0,span*.38f,-span*1.48f,0,0,0,45f)
+    };
 
     static Dictionary<string,SiteShot[]> CameraPlan() => new()
     {
@@ -163,6 +176,8 @@ public static partial class GobletBuild
             new(0.06f,1.2f,-1f,-0.09f,0.79f,-0.08f,50.8f),
             new(-0.782f,0.451f,0.7f,0.093f,0.599f,0.092f,68.4f)
         },
+        ["Dewbell"]=Flower(.84f),["Emberpod"]=Flower(1.21f),["Saltstar"]=Flower(.49f),
+        ["Nightspray"]=Flower(1.04f),["Mistwing"]=Wings(.42f),["Cinderwing"]=Wings(.34f),
         ["Glow"] = new SiteShot[] {
             new(0.99f,0.66f,-1.22f,0f,0.35f,0f,46.3f),
             new(-0.39f,0.28f,-0.68f,0f,0.29f,0f,49.9f),
@@ -187,7 +202,7 @@ public static partial class GobletBuild
                 throw new ArgumentException("Unknown MOSS_GOBLET group " + tag);
         if (selection.Count == 0) selection.Add("all");
         if (cameraPlan.Count!=Names.Length) throw new InvalidDataException("Landmark views incomplete");
-        Build();
+        if(Studio.flag("READY","0")!="1")Build();
         Validate();
         var camera = Opening.Check(true).GetComponent<Camera>();
         var focus = camera.GetComponent<Focus>();

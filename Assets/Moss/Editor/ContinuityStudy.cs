@@ -91,7 +91,7 @@ public static partial class LayerReview {
         var clock=g.GetComponent<Focus>();
         g.Tick(.015f);OrbitBackdrop.Attach(cam);
         int w=int.Parse(flag("WIDTH","1280"));
-        var sections=Array.ConvertAll(flag("SECTION","5,6,17,7283,7665,7705,2000,11052").Split(','),int.Parse);
+        var sections=Array.ConvertAll(flag("SECTION",$"5,6,17,{PetalGate+3},{Field-15},{Field+25},1887,{Bones-20}").Split(','),int.Parse);
         string encoder=flag("ENCODER");
         int fps=int.Parse(flag("FPS","60"));
         int rate=flag("BUDGET")=="1"?Clamp(int.Parse(flag("RATE","60")),20,144):60;

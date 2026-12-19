@@ -38,6 +38,7 @@ def adapt(source):
     swap('page.box.SqrDistance(eye)','Distance(page.box,eye)')
     swap('it.box.SqrDistance(eye)','Distance(it.box,eye)')
     swap('camera.orthographic?1:Max','Max')
+    swap('var forward=camera.transform.forward;','var forward=look.normalized;')
     swap('RenderPipelineManager.beginCameraRendering-=Draw;','')
     return source
 
@@ -86,7 +87,7 @@ def run(options):
     excess=[a for a in views if a[2]>(650000 if abs(a[0]-1664)<52 else 458000)]
     entries['over']=len(excess)
     print(entries)
-    for x in [0,376,570,1504,1664,2576,3328,5296,5920,6832,7680,9184,11072,18248,18392]:
+    for x in [0,376,570,1504,1664,2256,2720,3952,4384,4976,5632,6432,7392,11080,11224]:
         group=[a for a in views if abs(a[0]-x)<=2]
         print(x,'max',max(a[2] for a in group),'visible',max(a[5] for a in group))
     (folder/'summary.json').write_text(json.dumps(entries,indent=1),encoding='utf-8')

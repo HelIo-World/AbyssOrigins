@@ -13,7 +13,9 @@ public sealed class FourthGround : TrailGround, IFourthSoil {
     public FourthGround(float start):base(false){BrookField.Load();Locate(start);}
     public void Locate(float s)=>Station=Clamp(s,0,Length);
     public Boughs Lot(int cell)=>lots[cell]??(lots[cell]=new Boughs(cell));
-    public void Follow(Vector3 p){ Station=Clamp(At(p.x,p.z,Station),0,Length); }
+    public Vector3? Perch {get;set;}
+    public float PerchRadius {get;set;}
+    public void Follow(Vector3 p){ if(!Perch.HasValue)Station=Clamp(At(p.x,p.z,Station),0,Length); }
     public float CaveWeight=>Near(Station,Cave,88,171);
     // The needle guides back through the same doorways a walker can use.
     // Behind the shelter, reach the terrace before turning onto the bridge.
@@ -81,6 +83,7 @@ public sealed class FourthGround : TrailGround, IFourthSoil {
         return Rise(s,u,f);
     }
     public override float Height(float x,float z){
+        if(Perch is Vector3 flat)return flat.y;
         float s=At(x,z,Station);
         var f=Cross(s);
         return Sample(x,z,s,Sqrt(x*x+z*z)-f.r,f);
@@ -101,6 +104,7 @@ public sealed class FourthGround : TrailGround, IFourthSoil {
         return Max(Box(q.x,q.y,0,.12f,6.23f,5.43f),Lane(q.x,q.y,0,-5.9f,0,.55f,1.13f));
     }
     public override float Clearance(float x,float z){
+        if(Perch is Vector3 flat)return PerchRadius-Sqrt((x-flat.x)*(x-flat.x)+(z-flat.z)*(z-flat.z));
         float s=At(x,z,Station),edge=Min(s-.75f,Length-.75f-s);
         if(edge<0)return edge;
         Strip a=Cross(s);
@@ -124,7 +128,7 @@ public sealed class FourthGround : TrailGround, IFourthSoil {
     public int Soil(float x,float z,out float y,out float fertility){
         fertility=0;y=0;
         float s=At(x,z,Station);
-        if(s<0||s>Length||Abs(s-Ford)<11)return 0;
+        if(s<0||s>Length||Abs(s-Ford)<11||MineralOnly(s))return 0;
         var a=Cross(s);
         float u=Sqrt(x*x+z*z)-a.r;
         if(u<.13f-a.l||u>a.h-.13f)return 0;
@@ -173,13 +177,21 @@ public sealed class FourthGround : TrailGround, IFourthSoil {
             var local=Inside(new Vector3(x,0,z),Hut,Door);
             fertility*=1f-Near(local.x,0,1.28f,2.36f)*Fade(-22,-18,local.y);
         }
-        if(type>8)fertility*=Lerp(.78f,.26f,Fade(14000,18100,s));
+        if(type>8)fertility*=Lerp(.78f,.26f,Fade(Curtain+90,ShoreStart,s));
+        // The bare upper fault only traps grass in sheltered slits.
+        // At the cup threshold, isolated tufts merge into meadow again.
+        if(s<438){
+            float pockets=Fade(.25f,.68f,sheets*.75f+colonies*.45f);
+            float ledge=Fade(18,89,s)*(.04f+.39f*pockets);
+            cover*=Lerp(ledge,1,Fade(245,438,s+sheets*45));
+        }
         fertility*=cover;
         return type;
     }
     // Sample the underlying descent, not the animated foot height or local
     // ledges. The same hill viewed broadside must leave the horizon level.
     public float RoadPitch(float yaw){
+        if(Perch.HasValue)return 0;
         float s=Station;
         float run=Depth(s+7)-Depth(s-7);
         float grade=Atan2(run,14f)*Rad2Deg*Cos((yaw-Yaw(s))*Deg2Rad);
@@ -195,6 +207,10 @@ public sealed class FourthGround : TrailGround, IFourthSoil {
     // are represented by their planted footprints, away from the walking line.
     public override float CameraDistance(Vector3 pivot,Vector3 dir,float distance,float radius){
         if(distance<=0)return 0;
+        if(Perch is Vector3 flat){
+            if(dir.y>=-.0001f)return distance;
+            return Clamp((pivot.y-flat.y-radius)/-dir.y,0,distance);
+        }
         dir=dir.normalized;
         bool house=Abs(Station-Hut)<23;
         if(house||Abs(Station-Bath)<18){

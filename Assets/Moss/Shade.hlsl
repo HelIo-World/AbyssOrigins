@@ -1,6 +1,7 @@
 #ifndef MOSS_SHADE
 #define MOSS_SHADE
 #include "Studio.hlsl"
+#include "ReachLight.hlsl"
 #include "Lightwell.hlsl"
 #include "Fiber.hlsl"
 #include "Riparian.hlsl"
@@ -16,9 +17,21 @@ float4 stamp(float2 uv){return _Gouache.Sample(sampler_Gouache,uv);}
 float lum(float3 c){return dot(c,float3(.248,.64,.112));}
 float3 aqua(float3 c,float3 p){
     if(_ReverseBrook>.5)return c;
+    float3 linearSource=c;
+    float lit=smoothstep(.046,.44,lum(c));
+    c=groundColour(c,lit);
     if(_SkyFacts.w>.5){
         float4 air=airIntegral(p);
-        return c*air.a+air.rgb;
+        float3 result=c*air.a+air.rgb;
+        // The headwater volume was measured under the canopy. Beyond it,
+        // let the same shafts, palette and haze as the surrounding meadow
+        // take over, preserving the marks on the trunks and their depth.
+        [branch]if(_BrookOffset.w>.5){
+            float d=distance(GetCameraPositionWS(),p);
+            float outwell=smoothstep(9.7,34.,d);
+            if(outwell>0.)result=lerp(result,reachAir(linearSource,p),.949*outwell);
+        }
+        return result;
     }
     float3 view=p-GetCameraPositionWS();
     float d=length(view);
@@ -30,7 +43,7 @@ float3 aqua(float3 c,float3 p){
     float high=smoothstep(.13,14.3,p.y);
     float3 color=lerp(float3(.038,.306,.295),float3(.137,.497,.452),saturate(.31*near+.36*high+.57*sun));
     color=lerp(color,float3(.394,.702,.582),smoothstep(34.,79.,d)*.63+.18*sun*high);
-    return lerp(c,color,_GardenFlags.x*fog);
+    return lerp(c,mistColour(color),_GardenFlags.x*fog);
 }
 float3 groundShade(float3 base,float3 N,float3 p, float shadow,float3 L,float kind){
     float glimmer=sunspells(p,L);

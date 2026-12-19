@@ -40,6 +40,9 @@ public sealed class PartyTrail {
         count=1;first=0;trail[0]=Lead.Position;
         for(int i=0;i<N;i++)friends[i]=default;
     }
+    // A gap is not part of the trail. Let Follow test every companion's
+    // real position on the new ground and recall by the usual rules.
+    internal void ResumeOnFoot()=>Restart(Leader);
     public void Arrive(int hero){
         Restart(hero);
         left=(hero+1)%N;

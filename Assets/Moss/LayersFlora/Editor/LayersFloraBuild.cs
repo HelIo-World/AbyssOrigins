@@ -101,6 +101,39 @@ public static partial class LayersFloraBuild
         }
         Debug.Log("ORIGIN rainwood: "+p.cups.Length+" crowns on "+p.stems.Length+" continuous trunk sections");
     }
+    // Route-only rebuild. Preserve the painted meadow and the existing flora library.
+    public static void RefreshForest(){
+        if(!Application.isBatchMode)throw new InvalidOperationException("Offscreen only");
+        var planting=AssetDatabase.LoadAssetAtPath<FourthPlants>(Resource);
+        if(!planting)throw new InvalidDataException("Missing forest library");
+        InstallForest(planting);
+        EditorUtility.SetDirty(planting);
+        AssetDatabase.SaveAssetIfDirty(planting.crownPaint);
+        AssetDatabase.SaveAssetIfDirty(planting);
+        Debug.Log($"SHORT Forest {planting.cups.Length} crowns, {planting.rain.Length} outlets");
+    }
+    static void FitMeadow(FourthPlants planting){
+        var links=new Mesh[3*FourthPlants.Count];
+        string[] varieties={"Windgrass","Ivory","Groundleaf","Plume","Husk","Ouba","Fern","Glow","Calm","Sorrel","GoldenAwn"};
+        for(int k=0;k<varieties.Length;k++){
+            string prefix=(k==8?"Assets/Moss/Models/":k==6||k==7?"Assets/Moss/Goblet/Mesh/":Root+"Mesh/");
+            for(int i=0;i<3;i++){
+                string suffix=(k==6||k==7)?(i==0?"":"Far"):i.ToString();
+                Mesh mesh=Read<Mesh>(prefix+varieties[k]+suffix+".meshbin");
+                if(mesh.subMeshCount!=1||mesh.GetIndexCount(0)==0)throw new InvalidDataException(mesh.name);
+                links[k*3+i]=mesh;
+            }
+        }
+        planting.varieties=links;
+    }
+    public static void RefreshMeadow(){
+        if(!Application.isBatchMode)throw new InvalidOperationException("Offscreen only");
+        var planting=Read<FourthPlants>(Resource);
+        FitMeadow(planting);
+        EditorUtility.SetDirty(planting);
+        AssetDatabase.SaveAssetIfDirty(planting);
+        Debug.Log("SCARP meadow library: "+planting.varieties[0].name+" and "+planting.varieties[6].name);
+    }
     public static void Build(){
         const string pigment=Root+"Understory.mat";
         var shader=Read<Shader>(Root+"Understory.shader");
@@ -121,18 +154,7 @@ public static partial class LayersFloraBuild
         planting.dye=dye;
         if(!planting.divide.HasKernel("Sow")||!planting.divide.HasKernel("Thickets"))
             throw new InvalidDataException("Seedhead kernels failed to import.");
-        var links=new Mesh[3*FourthPlants.Count];
-        string[] varieties={"Fescue","Ivory","Shield","Plume","Husk","Ouba","Fern","Glow","Calm"};
-        for(int k=0;k<varieties.Length;k++){
-            string prefix=(k==0||k==8?"Assets/Moss/Models/":k==6||k==7?"Assets/Moss/Goblet/Mesh/":Root+"Mesh/");
-            for(int i=0;i<3;i++){
-                string suffix=(k==6||k==7)?(i==0?"":"Far"):i.ToString();
-                Mesh mesh=Read<Mesh>(prefix+varieties[k]+suffix+".meshbin");
-                if(mesh.subMeshCount!=1||mesh.GetIndexCount(0)==0)throw new InvalidDataException(mesh.name);
-                links[k*3+i]=mesh;
-            }
-        }
-        planting.varieties=links;
+        FitMeadow(planting);
         const string vine=Root+"Tidevine.mat";
         var ink=AssetDatabase.LoadAssetAtPath<Material>(vine);
         var leaves=Read<Shader>(Root+"Tidevine.shader");

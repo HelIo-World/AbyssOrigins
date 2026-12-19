@@ -20,10 +20,12 @@ public sealed partial class ExpeditionActor : PartyActor {
     void Spin(int i,float x=0,float y=0,float z=0){
         pose[i]=pose[parent[i]]*Around(joints[i],Quaternion.Euler(x,y,z));
     }
-    void Send(float blink,float speak,Vector2 gaze=default){
+    static readonly int OpenLeftId=Shader.PropertyToID("_OpenLeft");
+    void Send(float blink,float speak,Vector2 gaze=default,float openLeft=0){
         block??=new MaterialPropertyBlock();
         block.SetFloat("_Posed",1);
         block.SetFloat(GripId,grip);
+        block.SetFloat(OpenLeftId,openLeft);
         block.SetVector("_Listening",response);
         block.SetMatrixArray("_Wayfarer",pose);
         block.SetVector("_Features",new Vector4(Clamp01(blink),Clamp01(speak),gaze.x,gaze.y));

@@ -91,6 +91,17 @@ internal sealed partial class Geode {
                     Vector3 Centre(int k)=>anchor+skew*(length*(.46f*k-.631f))+along*(width*shear*.19f);
                     Rib(4,7,Centre,k=>new Vector2(width,width*.798f)*(1.09f-.12f*(k-1)*(k-1)),along,
                         9,speed,lit,.258f,hue);
+                    // A collar of broken flint keyed into the edge of each
+                    // seam. This keeps the high prisms buried in a dark socket.
+                    for(int jj=0;jj<7;jj++){
+                        float a=jj*2.398f+speed*5;
+                        var v=along*Cos(a)+skirt*Sin(a);
+                        Vector3 root=anchor+v*width*.42f;
+                        Vector3 extent=v*(.52f+width*(.72f+.31f*Sin(3*a)))+skew*(length*(.31f+.22f*Cos(2*a)));
+                        Rib(4,6,k=>root+extent*(.25f*k-.16f),
+                            k=>new Vector2(.387f,.461f)*width*(k==0?.37f:k==1?1:k==2?.811f:k==3?.61f:.156f),
+                            skew,9,Abs(Cos(a)),lit,.34f,hue);
+                    }
                     for(int k=-1;k<2;k+=2){
                         var stem=anchor+skew*(.117f*length)+along*(k*.39f*width);
                         var lean=Unit(skew+along*(.936f*k)+skirt*shear*.386f);
@@ -146,40 +157,6 @@ internal sealed partial class Geode {
                     yaw=Clamp(.83f*yaw+.39f*Signed(),-1.11f,1.11f);j=j2;t++;
                 }
                 Rib(vein.Count-1,3,m=>vein[m],m=>gauges[m],up,2,seed,Glow(t-4),.113f,hue);
-            }
-        }
-    }
-    void Tassels(){
-        int n=(Abs(lo)>95?5:2);
-        for(int k=0;k<n;k++){
-            float t=lo+Rand(.33f,Hollow.Chunk-.166f);
-            int side=(k%2==0?-1:1);
-            float w=Rand(8.04f,14.14f),j=side<0?w:32-w;
-            Vector3 root=Seat(t,j);
-            floor=root;
-            Vector3 inward=Out(t+Cave)*(-side),along=Along(t+Cave);
-            float height=root.y-DepthAt(t);
-            float length=Min(Rand(2.18f,8.86f),Max(.52f,height-5.91f));
-            float hue=R(),rise=R();
-            int nside=Abs(t)>96?6:3;
-            for(int i=0;i<nside;i++){
-                float q=Rand(0,PI*2),sway=Signed();
-                float span=length*(i==0?1:Rand(.41f,.98f));
-                float r=i==0?.169f:Rand(.034f,.095f);
-                Vector3 P(int m){
-                    float f=m/8f;
-                    float u=.141f*Sin(m*1.337f+q)+.27f*sway;
-                    return root+up*(.24f-f*span)+(inward*(.46f*Sin(q)+u)+along*(.53f*Cos(q)+.17f*Cos(3.1f*f+rise)))*f;
-                }
-                Rib(8,4,P,m=>new Vector2(r,r)*(1-.119f*m),inward,5,hue,Opening(t),.14f);
-                if(i%3!=0)continue;
-                for(int z=1;z<=6;z++){
-                    Vector3 p=P(z);
-                    float angle=2.38f*z+q;
-                    Vector3 d=Unit(along*Sin(angle)+inward*Cos(angle)-up*.87f)*Rand(.214f,.453f);
-                    Rib(3,4,m=>p+d*(m/3f)+up*(.027f*Sin(.98f*m)),
-                        m=>new Vector2(.091f,.033f)*(m==0||m==3?.1f:1),along,6,R(),Opening(t),.14f);
-                }
             }
         }
     }

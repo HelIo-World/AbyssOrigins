@@ -15,7 +15,7 @@ public static class Traverse {
     static readonly FourthBeds.Batch batch=new FourthBeds.Batch();
     static readonly int[] sequence=new int[FourthBeds.Max*FourthBeds.Block];
     static long writes,calls,checks,bad;
-    static int pass,batches,samples;
+    static int pass,batches,samples,nearPlates,nearHanging;
     static void Capture(int i,int n,Vector4[] rows){
         if(cache[i]==null)cache[i]=new Vector4[FourthBeds.Block];
         int count=(n+1)*(n+1);
@@ -34,10 +34,20 @@ public static class Traverse {
         for(int n=0;n<batch.count;n++){
             var v=batch.points[n];
             int key=(int)v.w;
-            if(key!=v.w||sequence[key]==pass)throw new Exception("Bad scatter slot.");
+            if(key<0||key>=sequence.Length||sequence[key]==pass)throw new Exception("Bad scatter slot.");
             sequence[key]=pass;
             var q=cache[key/FourthBeds.Block][key%FourthBeds.Block];
-            if(v.x!=q.x||v.y!=q.y||v.z!=q.z)throw new Exception("Mismatched soil update.");
+            if(q.w>.5f){
+                var slot=key/FourthBeds.Block;
+                ref var cell=ref garden.tiles[slot];
+                int index=key%FourthBeds.Block,size=cell.divisions+1;
+                var x=4*cell.x+(4f*(index%size))/cell.divisions;
+                var z=4*cell.z+(4f*(index/size))/cell.divisions;
+                float s=At(x,z,soil.Station);
+                if(!Mycelium(s,1.79f))throw new Exception("Spore mark outside a colony at "+s);
+                if(Abs(s-Plates)<76)nearPlates++;else nearHanging++;
+            }
+            if(v.x!=q.x||v.y!=q.y||v.z!=q.z||2*(v.w-key)!=q.w)throw new Exception("Mismatched soil update.");
         }
         calls+=garden.Calls;
         if(garden.Calls>budget+FourthBeds.Block)throw new Exception("Submission too large.");
@@ -97,6 +107,10 @@ public static class Traverse {
         Console.WriteLine("Independent reprobes {0}, invalid {1}, total {2:F1}s",checks,bad,clock.Elapsed.TotalSeconds);
         Console.WriteLine("Uploads {0} instead of {1}, unique writes {2}, batch maximum {3}",batches,writes,samples,batch.points.Length);
         if(bad>0||inner<95.5f)throw new Exception("Ground agreement.");
-        for(int i=1;i<=10;i++)if(districts[i]==0)throw new Exception("No area "+i);
+        // The sealed crystal gallery must never send any fertile samples.
+        if(districts[5]!=0)throw new Exception("Vegetation in the crystal cave.");
+        for(int i=1;i<=10;i++)if(i!=5&&districts[i]==0)throw new Exception("No area "+i);
+        Console.WriteLine("Spore corners, Plates {0} and Hanging {1}; bare gallery {2}",nearPlates,nearHanging,districts[5]);
+        if(nearPlates==0||nearHanging==0)throw new Exception("Empty fungus pocket.");
     }
 }

@@ -16,6 +16,7 @@ public sealed class OrbitRig {
     public float Height {get;set;}=1.21f;
     static readonly float[] climb={8,23,46,67,99};
     float tilt, requested, range, lift, arm;
+    float FarLimit=>ground is FourthGround soil&&soil.Perch.HasValue?6.85f:Farthest;
     Vector3 anchor, lead;
     public float Yaw {get;private set;}
 
@@ -61,7 +62,7 @@ public sealed class OrbitRig {
         gradeAssist=ground is FourthGround;
         Yaw=Repeat(yaw,360);
         tilt=arrivalPitch;
-        range=requested=arm=Clamp(distance,Closest,Farthest);
+        range=requested=arm=Clamp(distance,Closest,FarLimit);
         lift=0;
         lead=Vector3.zero;
         anchor=feet;
@@ -106,7 +107,7 @@ public sealed class OrbitRig {
         }
         tilt=Clamp(tilt+orbitDegrees.y,-13,64);
         dt=Clamp(dt,0,.2f);
-        requested=Clamp(requested*Exp(-.129f*Clamp(zoom,-12,12)),Closest,Farthest);
+        requested=Clamp(requested*Exp(-.129f*Clamp(zoom,-12,12)),Closest,FarLimit);
         // A fast wheel can report several ticks together. Clear() ends at
         // range, so a single jump in that limit would bypass SetLength's
         // speed cap even on open ground. Real contacts still stop at once.

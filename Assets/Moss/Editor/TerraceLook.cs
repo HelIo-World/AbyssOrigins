@@ -109,14 +109,14 @@ public static partial class TerraceBake {
                         case 1:AlongPath(Cave,-.6f,1.37f,0,1.2f,1.48f,19,68);break;
                         case 2:AlongPath(Blue,.4f,1.48f,-1,9,2.48f,18,68);break;
                         case 3:AlongPath(Bones,-.2f,1.49f,-1,7,2,17,68);break;
-                        case 4:AlongPath(13332,-49,-12,-9,0,-13,20,67);break;
+                        case 4:AlongPath(8559,-49,-12,-9,0,-13,20,67);break;
                         default:AlongPath(Jets,.2f,1.17f,1,9,.5f,-6,62);break;
                     }
                 },true);
             }
             if(mode=="all"||mode=="close"){
                 Plate.Print(camera,"Bank-cuts",698,524,2,3,i=>{
-                    float[] heights={174,1060,Hut-9,Cave,13263,16768};
+                    float[] heights={174,1060,Hut-9,Cave,8524,10283};
                     float s=heights[i];
                     Frame(s,Surface(s,-.62f)+Vector3.up*.872f,
                           Surface(s+1.61f,-.36f)+Vector3.up*.014f,56);

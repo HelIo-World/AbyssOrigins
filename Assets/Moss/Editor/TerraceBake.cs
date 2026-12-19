@@ -144,6 +144,7 @@ public static partial class TerraceBake {
         mat.shader=shader;
         mat.SetTexture("_Bristles",pigment);
         mat.SetTexture("_Partings",rock);
+        mat.SetTexture("_Topsoil",Topsoil());
         mat.SetTexture("_SilkField",seep);
         EditorUtility.SetDirty(mat);
         AssetDatabase.SaveAssetIfDirty(mat);

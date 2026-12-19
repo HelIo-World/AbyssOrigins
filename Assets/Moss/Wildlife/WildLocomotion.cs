@@ -201,6 +201,12 @@ public sealed partial class Wildlife {
         if(!sea&&!a.inBrook)p+=.66f*near*avoid.normalized;
         p.y=water+a.size*(sea?.011f+.096f*Sin(t*2.11f)-.206f*dive:
             -.029f+.022f*Sin(4.287f*t)+.116f*jump-.123f*dive-.157f*near);
+        if(!sea&&!a.inBrook){
+            // Most of the school is below the film. The dorsal fin briefly
+            // breaks the surface on a kick, and the head leads a dive.
+            p.y+=a.size*(-.088f-.052f*Sin(.81f*t+1.14f)+.023f*jump);
+            dir.y+=-.12f*Cos(.81f*t+1.14f)-.166f*Cos(.884f*t)*dive;
+        }
         a.head=(dir+Vector3.up*((sea?.119f:.048f)*Cos(2.61f*t)-.143f*jump*Sin(1.256f*t))).normalized;
         a.at=p;
         a.bank=Sin(t*3.1f)*8.1f;

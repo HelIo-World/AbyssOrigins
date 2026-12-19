@@ -19,7 +19,7 @@ Shader "Moss/Overhead" {
     }
     half4 frag(Cloud i):SV_Target{
         float3 D=normalize(i.dir);
-        float3 daylight=float3(.3367,.9272,-.1642);
+        float3 daylight=normalize(float3(.3367,.9272,-.1642)+_ShaftDrift.xzy);
         float h=saturate(D.y);
         float2 uv=float2(atan2(D.z,D.x)*.31831,h);
         float4 w=tap(uv*float2(4.,.357),1.21);
@@ -31,6 +31,7 @@ Shader "Moss/Overhead" {
         dusk+=float3(.067,.175,.135)*smoothstep(.462,.58,w.x+.153*w.y);
         float3 well=lerp(float3(.085,.449,.364),float3(.474,.902,.758),smoothstep(.398,.682,s.y+.212*s.a));
         float3 sky=lerp(dusk,well,arc)+float3(2.4,2.87,1.979)*pow(alignment,28.)*(.287+.953*s.g);
+        sky=mistColour(sky);
         if(_SkyFacts.w>.5){
             float4 air=airIntegral(_MeadowEye.xyz+D*90.);
             sky=sky*air.a+air.rgb;

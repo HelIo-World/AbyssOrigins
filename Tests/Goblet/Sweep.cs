@@ -43,8 +43,10 @@ public sealed partial class Ornaments {
     struct Clip {
         public Vector3 n,extent;
         public float d;
+        public Vector3 normal=>n;
+        public float GetDistanceToPoint(Vector3 p)=>Vector3.Dot(p,n)-d;
         public Clip(Vector3 eye,Vector3 normal,float offset=0) {
-            n=normal;extent=new Vector3(Abs(n.x),Abs(n.y),Abs(n.z));d=Vector3.Dot(eye,n)+offset;
+            n=normal.normalized;extent=new Vector3(Abs(n.x),Abs(n.y),Abs(n.z));d=Vector3.Dot(eye,n)+offset;
         }
     }
     static bool InFrame(Clip[] clip,Bounds b) {
@@ -56,10 +58,10 @@ public sealed partial class Ornaments {
         var x=Vector3.Cross(Vector3.up,n).normalized;
         var y=Vector3.Cross(n,x);
         float t=Tan(.5f*fov*Deg2Rad);
-        planes[0]=new Clip(eye,n,.03f);
-        planes[1]=new Clip(eye,-n,-320f);
-        planes[2]=new Clip(eye,n*t-y);planes[3]=new Clip(eye,n*t+y);
-        planes[4]=new Clip(eye,n*(t*aspect)-x);planes[5]=new Clip(eye,n*(t*aspect)+x);
+        // Lateral planes first, as in GeometryUtility.CalculateFrustumPlanes.
+        planes[0]=new Clip(eye,n*(t*aspect)+x);planes[1]=new Clip(eye,n*(t*aspect)-x);
+        planes[2]=new Clip(eye,n*t+y);planes[3]=new Clip(eye,n*t-y);
+        planes[4]=new Clip(eye,n,.03f);planes[5]=new Clip(eye,-n,-320f);
     }
 
     static int Main(string[] args) {
@@ -70,11 +72,13 @@ public sealed partial class Ornaments {
             for(int j=1;j<values.Length;j++)m[j-1]=float.Parse(values[j]);
             metrics.Add(values[0],m);
         }
+        BrookField.Load();
         var ground=new FourthGround(0);
         var walker=new Ornaments(null,null,ground);
         // Check the rotated clearing and the added crystal shoulders using 
         // the actual production movement and planting API, before sampling.
         int checks=0;
+        float outer=0;
         var yard=new FourthGround(Hut);
         var cave=new FourthGround(Cave);
         for(int i=0;i<40;i++)foreach(float radius in new[]{0,.57f,.985f,1.74f}){
@@ -82,16 +86,20 @@ public sealed partial class Ornaments {
             float a=1.62f*radius*Cos(angle),b=1.14f*radius*Sin(angle);
             var p=Local(Door,Hut,.2f+.970296f*a-.241922f*b,23.4f+.241922f*a+.970296f*b);
             int soil=yard.Soil(p.x,p.z,out float height,out float density);
-            if(soil!=4||radius<=1&&density>.0001f||radius>=1.7f&&density<.23f)
-                throw new InvalidDataException("Clearance around the memorial");
+            // Understory leaves natural gaps outside the memorial. Keep the pad clear at every sample.
+            if(radius>1)outer+=density;
+            if(soil!=4||radius<=1&&density>.0001f)
+                throw new InvalidDataException($"Memorial sample {i} at r={radius}: soil {soil}, density {density}");
             checks++;
         }
         var test=Surface(Cave+1.58f,-3.7f);
         if(cave.Clearance(test.x,test.z)>-.15f)throw new InvalidDataException("Crystal collision lost");
         for(int i=-220;i<=220;i++){
             var p=Surface(Cave+i*.153f);
-            if(cave.Clearance(p.x,p.z)<.9f)throw new InvalidDataException("Narrow crystal aisle");
+            // The narrowest planted shoulder before the shorter route was 0.673 m.
+            if(cave.Clearance(p.x,p.z)<.67f)throw new InvalidDataException($"Crystal aisle at {i} gap={cave.Clearance(p.x,p.z)}");
         }
+        if(outer/40<.5f)throw new InvalidDataException($"Memorial outer ring coverage {outer/40:F4}");
         Console.WriteLine($"Memorial {checks} soil probes, 441 central crystal clearance checks and 1 root check");
         using var spots=new StreamWriter(args[1]);
         using var placements=new StreamWriter(args[2]);

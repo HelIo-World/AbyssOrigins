@@ -78,25 +78,26 @@ public sealed class Wayside : IDisposable {
         plot=center;used=0;
         for(int n=Max(0,center-3);n<=Min(Cells-1,center+3);n++){
             var bank=soil.Lot(n);
+            int pattern=ArtCell(n);
             if(bank.post.size>0){
                 var post=bank.post;
                 Add(post.name=="Pilgrim"?0:1,post.Pose);
                 float at=At(post.p.x,post.p.z,n*Step+16);
                 var field=Cross(at);
                 float u=Sqrt(post.p.x*post.p.x+post.p.z*post.p.z)-field.r;
-                if(n*Step>358&&n*Step<11500&&Zone(at)!=5&&Zone(at)!=6&&Abs(at-Ford)>16)
-                    Bloom(4,at-.27f,u+.21f*Sign(u),.62f,Random01(n,53));
+                if(n*Step>358&&n*Step<Bones+214&&Zone(at)!=5&&Zone(at)!=6&&Abs(at-Ford)>16)
+                    Bloom(4,at-.27f,u+.21f*Sign(u),.62f,Random01(pattern,53));
             }
             foreach(var plant in bank.plants)UnderArch(n,plant);
             // Wind deposits rime in broken tongues that cross a shelf.
             // In warm, sheltered pockets the same relief catches amber fruit.
-            int amount=1+(int)(Random01(n,489)*4);
+            int amount=1+(int)(Random01(pattern,489)*4);
             for(int j=0;j<amount;j++){
-                int seed=n*151+j*23;
+                int seed=pattern*151+j*23;
                 float at=n*Step+Random01(seed,2)*Step;
                 var a=Cross(at);
                 int zone=Zone(at);
-                bool ice=zone==6||at>15500;
+                bool ice=zone==6||at>Jets+106;
                 if(!ice&&(zone!=2&&zone!=3&&zone!=8||Abs(at-Hut)<34||Abs(at-Bath)<17||Abs(at-Ford)<20))continue;
                 float side=Random01(seed,31)<.41f?-1:1;
                 float shore=side<0?a.l:a.h;

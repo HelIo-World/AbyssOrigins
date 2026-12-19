@@ -65,7 +65,7 @@ SubShader{
     face*=dot(face,sm)<0.?-1.:1.;
     int kind=int(floor(i.coat.x+.5));
     bool crystal=kind==3||kind==4;
-    float3 n=SafeNormalize(lerp(sm,face,crystal?.931:kind>=5?.443:.328));
+    float3 n=SafeNormalize(lerp(sm,face,crystal?.931:kind==8||kind==9?.742:kind>=5?.443:.328));
     if(dot(n,eye)<0.)n=-n;
     float pix=2.*d/max(1.,_ScaledScreenParams.y*abs(UNITY_MATRIX_P[1][1]));
     float grazing=pow(1.-saturate(dot(n,eye)),2.);
@@ -164,12 +164,22 @@ SubShader{
             rgb+=float3(.214,.211,.153)*mouth*press.b*sunny*.221;
         }
         if(kind==8){
-            float edgeLight=smoothstep(-.4,.75,n.y+.412*salt.g);
-            float3 ledge=lerp(float3(.014,.018,.032),float3(.029,.059,.082),edgeLight);
-            ledge=lerp(ledge,float3(.054,.098,.035),edgeLight*mouth*patina);
-            float clarity=.114+.538*edgeLight+.197*wet;
-            rgb=lerp(ledge,rgb,clarity)*(.59+.479*cavity);
-            rgb+=float3(.164,.245,.21)*saturate(1.37*mouth+.386)*grazing*edgeLight;
+            // Slate, tilted along the same bedding plane as the host wall.
+            // A cool reflected band on the underside and small rubbed breaks
+            // at its chipped edges keep the rim from becoming a bright tube.
+            float q=stratum*1.42+.39*rock.g+.328*seams.r;
+            float band=abs(frac(q)-.5);
+            float fade=1.-smoothstep(.04,.59,fwidth(q));
+            float fissure=(1.-smoothstep(.014,.089,band))*fade;
+            float chip=(1.-smoothstep(.016,.076,abs(band-.113)))*fade;
+            float tilted=saturate(.462+.39*dot(n,float3(-.67,.517,.44)));
+            float slope=smoothstep(-.317,.72,n.y+.312*salt.g);
+            float3 slate=lerp(float3(.009,.022,.037),float3(.041,.097,.127),tilted);
+            float3 patinated=lerp(slate,float3(.081,.148,.127),slope*mouth*patina);
+            rgb=lerp(patinated,rgb,.321+.253*slope+.213*wet)*(.368+.712*cavity);
+            rgb*=.791+.29*tilted+.21*plane-.376*fissure;
+            rgb+=float3(.066,.161,.164)*(.281*crack+.316*chip*shallow+.58*fossil*wet)*cavity;
+            rgb+=float3(.061,.126,.139)*grazing*crack*(.23+.34*slope);
         }
         if(kind==9){
             float3 crust=lerp(float3(.018,.028,.043),float3(.07,.222,.179),shallow*crack);

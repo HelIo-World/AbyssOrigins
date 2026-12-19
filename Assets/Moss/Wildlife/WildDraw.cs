@@ -11,6 +11,12 @@ public sealed partial class Wildlife {
     static readonly float[] limit={68,56,158,233,17,26,67};
     static readonly float[] detail={14,11,24,53,5,6,13};
     static readonly float[] radius={3.78f,1.48f,2.44f,6.34f,.318f,.752f,1.04f};
+    // Two shoals, up to four fish each. The moving sea draws the wake
+    // where it intersects the body, even when the surface tips over the rim.
+    const int SchoolLimit=8;
+    static readonly int TideCount=Shader.PropertyToID("_NarrowsCount"),
+        TidePositions=Shader.PropertyToID("_NarrowsHeads"),TideMotion=Shader.PropertyToID("_NarrowsFins");
+    readonly Vector4[] heads=new Vector4[SchoolLimit],tails=new Vector4[SchoolLimit];
     readonly Camera eye;
     readonly WildCatalog assets;
     readonly Matrix4x4[] matrices=new Matrix4x4[Limit],pads=new Matrix4x4[Limit];
@@ -42,7 +48,7 @@ public sealed partial class Wildlife {
         Visible=DrawCalls=Triangles=0;
         var p=eye.transform.position;
         GeometryUtility.CalculateFrustumPlanes(eye.projectionMatrix*eye.worldToCameraMatrix,planes);
-        int flags=0,shadows=0;
+        int flags=0,shadows=0,swimming=0;
         for(int i=0;i<Count;i++){
             ref Resident a=ref live[i];
             int k=(int)a.species;
@@ -61,25 +67,28 @@ public sealed partial class Wildlife {
                 Vector3 axes=(k==0?new Vector3(1.36f,1,1.6f):new Vector3(.598f,1,1.04f))*a.size*fade;
                 wash[shadows]=Vector4.zero;
                 pads[shadows++]=Matrix4x4.TRS(a.at+a.up*.038f,direction,axes);
-            }else if(a.species is Hama or Demon){
-                // The wake stays on the water when the body rolls or dives.
-                bool shore=a.species==Hama;
+            }else if(a.species==Hama&&swimming<SchoolLimit){
+                var dir=Flat(a.head).normalized;
+                var wet=(a.at.y-a.scent.w)/a.size;
+                heads[swimming]=new Vector4(a.at.x,a.at.z,1f/a.size,Hermite(-.387f,-.08f,wet)*fade);
+                tails[swimming++]=new Vector4(dir.x,dir.z,a.cycle.y,a.at.y);
+            }else if(a.species==Demon){
                 var ahead=Flat(a.head).normalized;
-                var up=Vector3.up;
-                if(shore){
-                    float sx=Wave(a.at+Vector3.right*.5f)-Wave(a.at-Vector3.right*.5f);
-                    float sz=Wave(a.at+Vector3.forward*.5f)-Wave(a.at-Vector3.forward*.5f);
-                    up=new Vector3(-sx,1,-sz).normalized;
-                }
-                if(a.inBrook)up=new Vector3(0,1,-.00713f).normalized;
+                var up=a.inBrook?new Vector3(0,1,-.00713f).normalized:Vector3.up;
                 var dir=Quaternion.LookRotation(Vector3.ProjectOnPlane(ahead,up),up);
-                var axes=(shore?new Vector3(1.18f,1,1.73f):new Vector3(.667f,1,1.19f))*a.size;
-                Vector3 mid=new Vector3(a.at.x,a.scent.w+(shore?.036f:.009f),a.at.z);
+                var axes=new Vector3(.667f,1,1.19f)*a.size;
+                Vector3 mid=new Vector3(a.at.x,a.scent.w+.009f,a.at.z);
                 float wet=(a.at.y-a.scent.w)/a.size;
-                float show=shore?Hermite(-.379f,-.119f,wet):Hermite(-.267f,-.069f,wet);
-                wash[shadows]=new Vector4(shore?2:1,a.cycle.x,a.cycle.y,show*fade);
+                wash[shadows]=new Vector4(1,a.cycle.x,a.cycle.y,Hermite(-.267f,-.069f,wet)*fade);
                 pads[shadows++]=Matrix4x4.TRS(mid-dir*Vector3.forward*(axes.z*.281f),dir,axes);
             }
+        }
+        if(!creek){
+            if(swimming>0){
+                Shader.SetGlobalVectorArray(TidePositions,heads);
+                Shader.SetGlobalVectorArray(TideMotion,tails);
+            }
+            Shader.SetGlobalInteger(TideCount,swimming);
         }
         if(flags==0)return;
         var args=new RenderParams(assets.gouache){
@@ -131,6 +140,6 @@ public sealed partial class Wildlife {
         if(disposed)return;
         disposed=true;
         RenderPipelineManager.beginCameraRendering-=Draw;
-        if(!creek)Shader.SetGlobalVector(Brood,Vector4.zero);
+        if(!creek){Shader.SetGlobalVector(Brood,Vector4.zero);Shader.SetGlobalInteger(TideCount,0);}
     }
 }

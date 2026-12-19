@@ -31,6 +31,7 @@ print('mesh',x.shape,len(face),'inverted or zero',np.sum(areas<1e-10),'minimum a
 # A route shield. Sweep vertical rays from mantle to head through the whole
 # usable width, and keep separate statistics for the two narrow outer berms.
 path=np.fromfile(proof/'Underpass.bin','<f').reshape(-1,392)
+centre_s=float(path[len(path)//2,0])
 points=path[:,5:].reshape(len(path),129,3)
 tree=BVHTree.FromPolygons(x.tolist(),face.tolist(),all_triangles=True)
 def check():
@@ -43,10 +44,10 @@ def check():
             origin=points[i,j]
             hit,n,k,d=tree.ray_cast(Vector(origin),Vector((0,1,0)),65.)
             if hit is None:
-                if abs(s-5920)<130:under[int((s-5788)/22)]+=1
+                if abs(s-centre_s)<130:under[int((s-(centre_s-132))/22)]+=1
                 continue
             edge=max(0.,min(1.,(gap-4.)/3.))
-            gate=max(0.,min(1.,(abs(s-5920)-96.)/16.))
+            gate=max(0.,min(1.,(abs(s-centre_s)-96.)/16.))
             margin=d+(origin[1]-path[i,2])*edge*edge*(3-2*edge)-min(4.96-1.03*gate*gate*(3-2*gate),1.91+.451*gap)
             camera=min(camera,margin)
             if margin<.12:failures.append([float(s),j,round(gap,3),round(d,3),int(k),int(attr[face[k,0],6]),int(lab[k,0]),round(float(margin),3)])
@@ -133,7 +134,7 @@ def embedded():
         line=item.split()
         name=line[0]
         a,b,c,d,e=map(float,line[1:])
-        ds=np.arctan2(c,a)*512/np.pi+6144-5920;u=np.hypot(a,c)-179
+        ds=(np.arctan2(c,a)*512/np.pi-centre_s+512)%1024-512;u=np.hypot(a,c)-179
         hero=abs(ds)<27.2 and abs(u)<7.05 and name=='Crystal'
         if hero:central.append(round(ds,2))
         for suffix in ['','Far']:
@@ -141,7 +142,7 @@ def embedded():
             q=(p*e)@yaw(d).T+[a,b,c]
             n=overlap(name,q,f)
             if n>0 and hero:clipped.append((name,round(ds,2)))
-            if n>0:bank.append([name,suffix,n,round(np.arctan2(c,a)*512/np.pi+6144-5920,2),round(np.hypot(a,c)-179,2)])
+            if n>0:bank.append([name,suffix,n,round(ds,2),round(np.hypot(a,c)-179,2)])
     print('side embed',len(bank),'hero',len(central),'occluded hero',clipped)
     result.update(center=central,heroOverlap=clipped)
     if '--strict' in sys.argv:assert len(central)>=16 and not clipped
@@ -174,7 +175,7 @@ def cliff():
     field,trail,library=wall.load()
     firm=set();bumps=[];counts=[0]*3;closest=500.
     for row in range(26,31):
-        for arc in range(5,12):
+        for arc in range(12):
             for detail in range(3):
                 pos,p,f,turn,radial=wall.bend(row*12+arc,detail=detail)
                 contact=tree.overlap(BVHTree.FromPolygons(pos.tolist(),f.tolist(),all_triangles=True))

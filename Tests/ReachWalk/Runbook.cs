@@ -9,15 +9,18 @@ public static partial class WalkSurvey{
 
     // Full travel in both directions without resetting or snapping between
     // checkpoints. Each motor substep is the normal 120 Hz integration.
-    static void Through(int id,int dir,int runNumber,bool camera=false){
+    static void Through(int id,int dir,int runNumber,bool camera=false,bool group=false){
         float s0=dir>0?2:Length-2,goal=dir>0?Length-2:2;
-        string code=$"hero{id}."+(dir>0?"descent":"ascent")+(camera?".camera":"");
+        string code=$"hero{id}."+(dir>0?"descent":"ascent")+(camera?".camera":"")+(group?".party":"");
         Console.WriteLine($"Starting {code}");
         using var path=new StreamWriter(Output+code+".tsv");
         path.WriteLine("stop\tstation\tposition\tsimSeconds\tmetres\tminGap\tmaxCrossTrack\tmaxGrade\tmaxTurn");
         Place(id,s0,Surface(s0),Yaw(s0)+(dir>0?0:180));
         fixtures=new Ornaments();
-        float dt=.1f,stall=0,track=0,rate=0,elapsed=0;
+        var party=group?new PartyTrail(ground,id,motor):null;
+        party?.Arrive(id);
+        float farthest=0;
+        float dt=group ? .05f :.1f,stall=0,track=0,rate=0,elapsed=0;
         int k=dir>0?0:End;
         for(int frame=0;frame<340000;frame++){
             float s=ground.Station;
@@ -45,6 +48,17 @@ public static partial class WalkSurvey{
             else{
                 StepInput(new Vector2(Sin(aim*Deg2Rad),Cos(aim*Deg2Rad)),true,dt,default,0,false);
             }
+            if(group){
+                party.Track(dt);
+                for(int other=0;other<GalleryWalk.Members;other++)if(other!=id){
+                    if(party.Follow(other,dt,out _))
+                        Console.WriteLine($"Recovery: {code} companion {other}, s={s:F2}");
+                    var teammate=party[other].Position;
+                    farthest=Max(farthest,(teammate-motor.Position).magnitude);
+                    Check(farthest<=PartyTrail.RecallRange+.1f,"squad separation");
+                    Check(ground.CanStand(teammate),"companion outside walkable surface");
+                }
+            }
             rate=Max(rate,Abs(DeltaAngle(yaw,motor.Yaw))/dt);
             stall=dir*(ground.Station-s)>.008f?0:stall+dt;
             Check(stall<1.1f,"stalled");
@@ -54,6 +68,10 @@ public static partial class WalkSurvey{
         Check(Abs(ground.Station-goal)<.3f,"finish distance");
         for(int i=0;i<4;i++)StepInput(default,false,.1f,default,0,camera);
         Check(motor.Velocity.sqrMagnitude<.001f,"motor did not stop");
+        if(group){
+            Console.WriteLine($"{code} max team range {farthest:F3} m, recoveries {party.Recalls}");
+            Check(party.Recalls==0,"teleport during uninterrupted travel");
+        }
         stops+=Book.Length;
     }
     static void Riders(bool camera=false){
@@ -143,6 +161,10 @@ public static partial class WalkSurvey{
             case "press":RunStress();return;
             case "swings":CameraStress();return;
             case "quick":Compact();return;
+            case "party":
+                for(int role=0;role<GalleryWalk.Members;role++)for(int dir=1;dir>=-1;dir-=2)
+                    Region($"party.{role}.{dir}",()=>Through(role,dir,0,false,true));
+                return;
             case "main":Riders();return;
             case "sites":Sites();return;
             case "passages":Passages();return;

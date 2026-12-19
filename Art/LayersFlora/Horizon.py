@@ -16,7 +16,7 @@ def disk(s,p,c,kind):
             x=n*i+j+1;y=n*i+((j+1)%n)+1
             cap.extend([(x,x+n,y+n),(x,y+n,y)])
     addmesh('Still water',pts,cap,hue,kind,s.group,
-            st=pts[:,[0,2]]*.13,n=np.tile(UP,(len(pts),1)))
+            st=curve_uv(10.14-np.linalg.norm(pts[:,[0,2]],axis=1),np.full(len(pts),.45)),n=np.tile(UP,(len(pts),1)))
 def crown_shape(index,lod):
     s=bodies[index]
     s.far=True
@@ -28,36 +28,49 @@ def crown_shape(index,lod):
     m=lod==1
     sides=((28,20,14) if m else (16,12,9))[index]
     low=[0,1,2,3,4,6,7,9,11,12,14,16,18,20,22] if m else [0,2,4,7,9,12,15,19,22]
-    lip=([23,25,27,29,31,33] if m else [25,29,33]) if s.pool else (
-        [24,26,28,29] if s.fan else [24,26,28,30,31])
-    bands=low+lip
-    rows=s.profile[bands]
-    y=rows[:,0:1];r=rows[:,1:2]
     a=(np.arange(sides)/sides*TAU)[None,:]
-    xy=s.shape(a,r,y)
-    # Carry through the authored pigment and broad bands, keeping small
-    # details on the near mesh rather than baking a photograph into the LOD.
-    roll=old['c'].reshape((len(s.profile),-1,3))[bands]
-    count=roll.shape[1]
-    taps=np.rint(np.arange(sides)/sides*count).astype(int)%count
-    dye=roll[:,taps]
-    s.mesh('Flaring basin',xy,dye,SHELL,loop=True,st=curve_uv(a/TAU,np.array(bands)[:,None]/len(s.profile)))
+    if s.pool:
+        # The water and wood no longer cross on a single circular ring.
+        # Sample the shaped low bank itself at the new angular resolution,
+        # keeping its crest, waterline and submerged closing row.
+        source=space(old).reshape(-1,s.bank_sides(),3)
+        top=len(s.core)
+        edge=len(source)-4
+        lip=[top,top+2,edge-1,edge,edge+1,edge+3] if m else [top+2,edge,edge+3]
+        bands=low+lip
+        u=np.arange(sides)*source.shape[1]/sides
+        j=u.astype(int)
+        def tap(mesh):
+            rows=mesh.reshape(source.shape)[bands]
+            return mix(rows[:,j],rows[:,(j+1)%source.shape[1]],(u-j)[:,None])
+        xy=tap(source)
+        dye=tap(old['c'])
+    else:
+        bands=low+([24,26,28,29] if s.fan else [24,26,28,30,31])
+        rows=s.profile[bands]
+        xy=s.shape(a,rows[:,1:2],rows[:,0:1])
+        roll=old['c'].reshape((len(s.profile),-1,3))[bands]
+        count=roll.shape[1]
+        taps=np.rint(np.arange(sides)/sides*count).astype(int)%count
+        dye=roll[:,taps]
+    s.mesh('Flaring basin',xy,dye,SHELL,loop=True,
+           st=curve_uv(a/TAU,np.array(bands)[:,None]/(bands[-1]+1)),weight=-2.5 if s.pool else .0)
     if s.pool:
         sub=np.asarray([.0,5.98,8.993,10.36] if m else [.0,7.52,10.4])[:,None]
         p=s.shape(a,sub,0.)
         p[:,:,1]=-.004
         dye=hue('509887','99ccb0',.117+.496*soft(2.,9.7,sub)+.197*np.cos(a*2.1+sub))
         disk(s,p,dye,POND)
-        # Sample the exact original curves at both ends. The source stream
-        # has 14 x 4 control points per outlet. At distance two rails suffice.
+        # Two rails per fall. Preserve the last row even if the sampling
+        # of the outflow curve changes.
         s.falls()
         streams=data[-4:]
         del data[-4:]
         for j,w in enumerate(streams):
-            pp=space(w).reshape((14,4,3))
-            pigment=w['c'].reshape((14,4,3))
-            uv=w['uv'].reshape((14,4,2))
-            sel=[0,1,2,4,6,8,10,11,12,13] if m else [0,1,5,9,12,13]
+            pp=space(w).reshape((-1,4,3))
+            pigment=w['c'].reshape((-1,4,3))
+            uv=w['uv'].reshape((-1,4,2))
+            sel=np.rint((len(pp)-1)*np.linspace(0,1,10 if m else 6)).astype(int)
             pp=pp[sel][:,[0,-1]]
             pp=mix(pp.mean(axis=1,keepdims=True),pp,1.10 if m else 1.35)
             s.group=name

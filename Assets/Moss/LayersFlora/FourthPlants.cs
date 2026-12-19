@@ -19,5 +19,5 @@ public sealed class FourthPlants : ScriptableObject {
     public Mesh[] rime;
     public byte[] frost;
     public Material rimePaint;
-    public const int Count=9;
+    public const int Count=11;
 }

@@ -67,7 +67,10 @@ View shape(float3 home:POSITION,float4 q:TEXCOORD0) {
     float radius=q.z;
     float twinkle=.294+.706*smoothstep(-.67,.91,sin(beat*2.34)+.211*sin(beat*3.05));
     float alpha=(1.-.68*c.z)*(.519+.323*twinkle);
-    if(glow)alpha*=twinkle*_SkyState.z*(.964-.474*light);
+    if(glow){
+        alpha*=twinkle*_SkyState.z*(.964-.474*light);
+        radius*=1.+.41*_DayCycle.x;
+    }
     if(petal)alpha=_SkyState.w;
     if(frost)alpha=(.154+.271*twinkle)*c.z;
     float3 right=UNITY_MATRIX_V[0].xyz;
@@ -100,7 +103,8 @@ half4 paint(View i):SV_Target{
         float centre=1.-smoothstep(.005,.033,r);
         float halo=saturate(1.-r);
         rgb=lerp(float3(.932,.872,.273),float3(2.45,2.271,1.26),centre);
-        alpha*=.78*centre+.217*halo*halo*halo;
+        alpha*=(.78*centre+.217*halo*halo*halo)*(1.+.56*_DayCycle.x);
+        rgb=lerp(rgb,float3(.37,1.68,1.38),.65*_DayCycle.x);
     }else if(i.uv.w<3.){
         // Fluted rose-white tear. The distal end has a shallow cleft.
         float v=q.y;
@@ -120,6 +124,7 @@ half4 paint(View i):SV_Target{
         float3 shade=float3(.54,.763,.86);
         float3 clear=float3(1.16,1.109,1.023);
         rgb*=lerp(shade,clear,i.fade.z);
+        rgb=groundColour(rgb,i.fade.z);
         if(i.uv.w<1.)alpha*=.52+.59*i.fade.z;
     }
     return half4(rgb*alpha,alpha);

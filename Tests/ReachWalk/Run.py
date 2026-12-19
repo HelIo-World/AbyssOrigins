@@ -100,7 +100,7 @@ public sealed class GalleryWalk{
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--editor',type=Path,default=Path('C:/Program Files/Unity/Hub/Editor/6000.7.0f1/Editor/Data'))
-    ap.add_argument('test',nargs='?',default='all',choices=('all','build','quick','main','sites','passages','lens','press','rims','guide','swings','mini','repro'))
+    ap.add_argument('test',nargs='?',default='all',choices=('all','build','quick','main','party','sites','passages','lens','press','rims','guide','swings','mini','repro'))
     ap.add_argument('--variant',default='')
     o=ap.parse_args()
     files=prepare()

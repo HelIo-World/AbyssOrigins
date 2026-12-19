@@ -48,6 +48,12 @@ public sealed class Hollow : IDisposable {
         Material wall=Resources.Load<Material>(folder+"Aster");
         Material mist=Resources.Load<Material>(folder+"Skylight");
         if(!wall||!mist)throw new InvalidOperationException("Run LayerSkyBuild.DeadCrystal() before opening the cavern.");
+        // Reuse the three actual openings and their axes for the reflected
+        // light on wet slate. Source data is eight vertices per shaft.
+        var holes=new Vector4[3];
+        var frames=new Vector4[3];
+        var uv=new System.Collections.Generic.List<Vector4>(8);
+        int window=0;
         for(int kind=0;kind<3;kind++)for(int k=0;k<Count;k++){
             if(kind==2&&!Shaft(k))continue;
             int idx=kind*Count+k;
@@ -56,6 +62,13 @@ public sealed class Hollow : IDisposable {
             if(!mesh)throw new InvalidOperationException("Missing "+key+". Build DeadCrystal.");
             counts[idx]=checked((int)(mesh.GetIndexCount(0)/3));
             area[idx]=mesh.bounds;
+            if(kind==2&&mesh.isReadable&&window<holes.Length){
+                var axis=mesh.normals[0];
+                mesh.GetUVs(0,uv);
+                holes[window]=uv[0];
+                mesh.GetUVs(1,uv);
+                frames[window++]=new Vector4(axis.x,axis.z,uv[0].x,uv[0].w);
+            }
             var node=new GameObject(key);
             node.hideFlags=HideFlags.DontSave;
             node.transform.SetParent(vault,false);
@@ -70,6 +83,8 @@ public sealed class Hollow : IDisposable {
             renderer.enabled=false;
             rock[idx]=renderer;
         }
+        Shader.SetGlobalVectorArray("_VaultOpenings",holes);
+        Shader.SetGlobalVectorArray("_VaultFrames",frames);
     }
     public static bool Shaft(int k)=>k==2||k==6||k==9;
     public void Tick(Vector3 feet,float station,float time){

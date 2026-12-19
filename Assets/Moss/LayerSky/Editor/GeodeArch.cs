@@ -5,7 +5,7 @@ using static Descent;
 
 internal sealed partial class Geode {
     // Shared ring builder for eroded lintels, slumped columns, small mineral
-    // lodes and hanging roots. a,b are two independent section radii.
+    // lodes and broken ribs. a,b are two independent section radii.
     void Rib(int count,int sides,Func<int,Vector3> centre,Func<int,Vector2> radius,
              Vector3 edge,int kind,float seed,float lit,float ragged,float indent=.24f){
         int begin=points.Count;
@@ -77,7 +77,10 @@ internal sealed partial class Geode {
                 // Pin at least one splinter to the swollen part of each column.
                 var p=Tip(begin+14,7,inward)-.27f*inward;
                 float size=Rand(.5f,1.34f);
-                var aim=inward*(size+.44f)+up*(.341f*size)+along*(.47f*forward);
+                // The approach is downhill. Pull low aisle-side spurs back and
+                // point their tips up where they meet the entrance ramp.
+                float lip=side<0?Clamp01((-t-Hollow.Span+11)*.16f):0;
+                var aim=inward*(size+.44f-.39f*lip)+up*(.341f*size+.36f*lip)+along*(.47f*forward);
                 Rib(3,5,m=>p+aim*(m/3f),m=>new Vector2(.821f,.54f)*(1-.24f*m)*size,
                     along,0,R(),Opening(t),.113f);
             }
@@ -105,71 +108,113 @@ internal sealed partial class Geode {
                 m=>new Vector2(2.25f,1.74f)*k*(1-.021f*m*m),along,1,R(),1,.27f);
         }
     }
+    // Eroded strata spanning the hollow. A broad fault is left at the
+    // abutments, with broken sections revealing a harder bed below it.
+    readonly System.Collections.Generic.List<(Vector3 seat,Vector3 axis,float t,float span)> pendants=new();
     void Bridges(){
         int[] places={-131,-116,-46,-39,-18,31,38,99,127};
         foreach(int t in places){
             if(t<lo||t>=hi)continue;
             bool gate=Abs(t)>110,split=t==-39||t==38;
             float bend=1.8f*Sin(.143f*t),fall=1.3f*Cos(.31f*t);
-            float height=gate?9.12f:split?14.3f:(t==-18?16.35f:10.67f);
-            float breadth=gate?2.44f:split?1.14f:1.55f;
-            int steps=24;
+            float height=gate?10.5f:split?16.9f:(t==-18?18.65f:12.95f);
+            float breadth=gate?2.15f:split?1.35f:2.02f;
+            const int steps=48,sides=12;
+            float Seed(int i,float move)=>Noise(.434f*i+move,.57f*t+move);
+            float Skirt(int i){
+                float x=i/24f-1;
+                return .83f*x*x+.23f*Sin(t*.592f+i*.323f)+.18f*Seed(i,.543f);
+            }
             Vector3 P(int i){
-                float x=i/(float)steps*2-1;
-                float s=t+bend*Sin(x*3.57f)+fall*Cos(x*5.73f)+x*(gate?.18f:3.16f);
+                float x=i/24f-1;
+                float s=t+bend*Sin(x*3.57f)+fall*Cos(x*5.73f)+x*(gate?.18f:3.16f)+.39f*Seed(i,17.52f);
                 float u=x*(Side(s,x>0?1:-1)+6.8f);
-                float arch=height*(1-.53f*x*x)-.92f*Sin(6.14f*x+t)+.38f*Sin(14.72f*x-t);
-                return Point(s,u,arch);
+                float arch=height*(1-.32f*x*x)-1.11f*Sin(6.14f*x+t)+.48f*Sin(14.72f*x-t);
+                return Point(s,u,arch+.32f*Seed(i,23.51f)+.64f*Skirt(i));
             }
             Vector2 Radius(int i){
-                float x=i/(float)steps*2-1;
-                float r=breadth*(.719f+.438f*x*x+.17f*Noise(i*.43f,13+t));
-                return new Vector2(r*1.52f,r*(.91f+.18f*Sin(.76f*i+.36f*t)));
+                float r=breadth*(.96f+Skirt(i)*.8f);
+                return new Vector2(r*(1.53f+.31f*Seed(i,3)),r*(1.08f+.19f*Sin(.49f*i+.36f*t)));
             }
             var e=Along(Cave+t);
+            var cross=Out(Cave+t);
             int keystone=points.Count;
-            Rib(steps,9,P,Radius,e,8,R(),Opening(t),.22f);
-            // A secondary thin lip and detached-looking teeth remain anchored
-            // to the main rib. No elevated collision surface is added.
-            Rib(steps,5,i=>P(i)+e*(.657f*Radius(i).x)+up*.41f,
-                i=>Radius(i)*.423f,e,8,R(),Opening(t),.17f);
+            float tint=Opening(t);
+            Rib(steps,sides,P,Radius,e,8,R(),tint,.345f);
+            // Tilt the weaker stratum into the arch. It vanishes inside the
+            // rock where pressure has bent the other layer over its edge.
+            Rib(steps,8,i=>P(i)+e*((.51f+.406f*Sin(.279f*i+.31f*t))*Radius(i).x)+
+                up*((.38f+.23f*Seed(i,.72f))*Radius(i).y),
+                i=>Vector2.Scale(Radius(i),new Vector2(.583f,.42f)),e,8,R(),tint,.341f);
+            // Each broken rock grows from a known part of the cross-section.
+            // Interlocking skewed faces, with fewer hanging spurs in the middle.
+            for(int j=0;j<2;j++){
+                int side=j==0?-1:1;
+                for(int i=4+j;i<steps-2;i+=2+(Seed(i,j+.87f)>.15f?1:0)){
+                    float gr=Seed(i,.769f+j);
+                    float s=Sin(.7f*t+2.393f*i+j);
+                    float howFar=Abs(i/24f-1);
+                    Vector2 r=Radius(i);
+                    Vector3 lip=Tip(keystone+i*sides,sides,e*side-up*(.347f+.23f*gr));
+                    Vector3 root=Vector3.Lerp(P(i),lip,.81f);
+                    float span=(.71f+howFar*.57f)*(.84f+.24f*gr);
+                    float length=Min(3.46f,(.67f+s*.42f+howFar*.88f)*r.y+.62f);
+                    // At an entrance the uphill foot of a projecting chip can be
+                    // metres higher than the floor below the middle of the sill.
+                    float station=At(lip.x,lip.z,Cave+t);
+                    var section=Cross(station);
+                    float edge=Clamp(Sqrt(lip.x*lip.x+lip.z*lip.z)-section.r,-section.l,section.h);
+                    float floorY=Max(section.y,Rise(station,edge,section));
+                    float room=lip.y-floorY-(gate?4.97f:5.84f)-span*.72f;
+                    if(room<.71f)continue;
+                    Vector3 axis=e*(side*(.98f+.32f*s)*span)+cross*(span*(.41f+gr))-
+                                 up*Min(room-.24f,length);
+                    // Key the spall across the actual outline of the raised bed,
+                    // avoiding fragments that would remain inside its core.
+                    Vector3 Seat(int k)=>k==0?Vector3.Lerp(P(i),root,.43f):k==1?root:
+                        lip+axis*((k-2)*.37f)+cross*(.17f*span*Sin(.68f*k));
+                    float width=span*(1.52f+.35f*Sin(i*.8f));
+                    Vector2 Cut(int k){
+                        float v=k==0?.46f:k==1?1.1f:k==2?.96f:k==3?.64f:.28f+.21f*gr;
+                        return new Vector2(width,(.63f+.297f*gr)*span)*v;
+                    }
+                    Rib(4,7,Seat,Cut,cross,8,.5f+.476f*s,tint,.346f);
+                }
+            }
             int num=gate?14:7;
             for(int i=0;i<num;i++){
-                int ix=3+(int)Rand(0,18);
-                var a=Tip(keystone+ix*9,9,-up+e*(Signed()*.53f))+up*.27f;
-                float drop=Max(.64f,Min(Rand(.85f,2.56f),a.y-DepthAt(t)-5.45f));
-                Vector3 dir=-up*drop+Out(Cave+t)*(.25f*Signed());
-                float width=Rand(.28f,.72f);
-                Rib(3,5,m=>a+dir*(m/3f),m=>new Vector2(width,width*.83f)*(1-.327f*m),e,
-                    8,R(),Opening(t),.232f);
+                int ix=6+(int)Rand(0,36);
+                var a=Tip(keystone+ix*sides,sides,-up+e*(Signed()*.53f))+up*.36f;
+                float drop=Min(Rand(.95f,3.07f),a.y-DepthAt(t)-5.45f);
+                Vector3 dir=-up*drop+cross*(.41f*Signed());
+                float width=Rand(.32f,.91f),stone=R();
+                if(drop<.56f)continue;
+                Rib(4,6,m=>a+dir*(m/4f),m=>new Vector2(width,width*.73f)*(1-.229f*m),e,
+                    8,stone,tint,.253f);
             }
-            // Hang knotted roots directly from the lower corners. Clumps hug
-            // the first sunlit spans and thin to a few brittle central roots.
-            int clumps=gate?7:3;
-            for(int i=0;i<clumps;i++){
-                int ix=5+(i*7+piece)%15;
+            // Mineral blooms follow the underside of the fractured sill.
+            for(int i=0;i<(gate?5:7);i++){
+                int ix=7+(i*13+piece)%35;
                 float phase=ix+1.9203f*t+1.731f*i;
-                var start=Tip(keystone+ix*9,9,-up+e*(.21f*Cos(phase)))+up*.31f;
+                var start=Tip(keystone+ix*sides,sides,-up+e*(.21f*Cos(phase)))+up*.38f;
                 float free=start.y-DepthAt(t)-5.78f;
                 if(free<.813f)continue;
-                var x=Out(Cave+t);
-                float span=Min((gate?4.17f:6.83f)*(.71f+.27f*Cos(phase)),free);
-                Vector3 Root(int k){
-                    float h=k/7f;
-                    return start-up*(span*h)+
-                        x*(h*(.238f*Sin(1.15f*k+phase)+.453f*Cos(phase)))+
-                        e*(h*(.147f*Cos(2.87f*h+phase)+.114f));
-                }
-                float width=gate?.212f:.17f;
-                Rib(7,5,Root,k=>Vector2.one*(width*(1-k*.136f)),x,5,.491f,Opening(t),.211f);
-                for(int j=0;j<3;j++){
-                    int ix2=j+2;
-                    var p=Root(ix2);
-                    float h=(5-j)*.191f;
-                    var w=Unit(x*(.81f*Sin(j*2.73f+phase))-up*(1.051f-.08f*j)+e*(.374f*Cos(phase+j)));
-                    Rib(3,4,k=>p+w*(k*h*.411f)-up*(.123f*k*k*h*.241f),
-                        k=>new Vector2(.087f,.053f)*(1-.31f*k),e,gate?6:5,.327f,Opening(t),.206f);
-                }
+                var axis=Unit(-up+cross*(.421f*Sin(phase))+e*(.221f*Cos(phase)));
+                float span=Min(1.86f+.91f*Cos(phase),free);
+                Rib(4,6,k=>start+axis*(span*.129f*k),
+                    k=>new Vector2(.72f,.531f)*(1-.203f*k),e,9,.491f,tint,.323f);
+                pendants.Add((start,axis,t,span));
+            }
+        }
+    }
+    void MineralDrops(){
+        foreach(var q in pendants){
+            float hue=Rand(.057f,.846f),bright=Lerp(.19f,.71f,Glow(q.t));
+            for(int k=0;k<5;k++){
+                float bias=k==0?1:Rand(.41f,.83f);
+                var dir=Unit(q.axis+new Vector3(Signed(),0,Signed())*(k==0?.07f:.604f));
+                float size=Min(.352f,q.span*Rand(.121f,.217f))*bias;
+                Prism(q.seat,dir*(q.span*bias),size,k==2?.781f:hue,bright,k==3,5);
             }
         }
     }

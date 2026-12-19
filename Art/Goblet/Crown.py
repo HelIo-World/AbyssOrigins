@@ -3,12 +3,13 @@
 single surface with overlapping woody braided ribs that divide into the leaf.
 """
 from Calyx import *
+from RainLip import RainLip
 
 BARK_SHADE=('263e31','304a37','39513a','425a3e','456649','475e44','38523c')
 BARK_LIGHT=('4b6844','695f42','616d4b','628252','607543','668354','5f744e')
 def wash(p,t,a):
     return hue('25473b','687a4e',.39+.211*np.sin(3*a+t*6.)+.162*np.sin(7*a-5.1*t)+.105*np.cos(21*t+a)+.111*t)
-class Vessel(Sketch):
+class Vessel(RainLip,Sketch):
     def __init__(self,name,low):
         super().__init__(low)
         self.name=name
@@ -63,6 +64,10 @@ class Vessel(Sketch):
             # Flat 9 m circular interior; two aligned openings receive the trail.
             r=mix(r,d+.229*top*soft(9.76,10.99,d),soft(5.,8.8,d))
             r+=mouth*.45*soft(9.17,10.99,d)
+            # Narrow flutes belong to the exposed rim alone. The ends
+            # of the hand sweep and the submerged foot disc stay fixed.
+            ridge=.11*np.sin(16*a+.96*np.sin(5*a))+.045*np.cos(41*a)+.034*np.sin(76*a)
+            r+=ridge*(1.-mouth)*soft(9.25,10.94,d)
             h=mix(h,y,1.-soft(9.69,10.672,d))
         if self.pool:
             h=mix(h,y+.387*(h-y),soft(-.8,-.16,y))
@@ -70,6 +75,8 @@ class Vessel(Sketch):
         if self.walk:
             h=mix(h,.001,mouth*soft(-.083,-.012,y))
         return point(r*np.sin(a),h,r*np.cos(a))+self.spine(y)
+    def bank_sides(self):
+        return self.n(182 if self.walk else 153,61)
     def well(self):
         self.group='01 One creeping vine'
         # Profile traverses from the buried end of the stalk, around the
@@ -97,12 +104,17 @@ class Vessel(Sketch):
         f=spline(self.profile,l)
         y=f[:,0:1];r=f[:,1:2]
         a=np.linspace(.0,TAU,self.n(173 if not self.bud else 115,47 if not self.bud else 31),endpoint=False)[None,:]
+        if self.pool:
+            a=np.linspace(.0,TAU,self.bank_sides(),endpoint=False)[None,:]
         p=self.shape(a,r,y)
         w=.7*np.sin(a*5+y*.433)+.41*np.cos(a*9+y*.911)+.387*np.sin(a*41-y*.796)
         surface=field(p[...,0]+p[...,2],p[...,1],1.35,3.21)
         bark=1.+.196*surface+.141*np.cos(a*self.ribs-.67*np.sin(.213*y)+self.seed)+.115*w
         paint=f[:,None,2:]*bark[...,None]
         paint=hue(paint,'709141',soft(.322,.797,surface)*.42*soft(-13.,-4.,y))
+        if self.pool:
+            self.crown_profile(f,a,p,paint)
+            return
         self.mesh('Flat-creeper',p,paint,SHELL,loop=True,st=curve_uv(a/TAU,np.linspace(.0,1.,len(f))[:,None]))
     def scaffold(self):
         self.group='02 Braided cambium'

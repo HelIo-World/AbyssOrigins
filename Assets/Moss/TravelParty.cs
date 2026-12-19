@@ -26,7 +26,7 @@ public sealed partial class GalleryWalk {
     }
     void BindTeam(){
         focus.subject=CurrentActor;
-        focus.Companions(Member((Hero+1)%Members),Member((Hero+2)%Members));
+        focus.Companions(Member((Hero+1)%Members),Member((Hero+2)%Members),Hero);
     }
     void HideTeam(){
         focus.Companions();
@@ -70,7 +70,7 @@ public sealed partial class GalleryWalk {
             float turn=id==Hero?rotation:0;
             bool recalled=id!=Hero&&dt>0&&Team.Follow(id,dt,out turn);
             SetRoot(id);
-            if(recalled)ResetMember(id);
+            if(recalled){ResetMember(id);Summon(id);}
             PoseMember(id,recalled?0:dt,turn);
         }
     }

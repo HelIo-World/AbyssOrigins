@@ -24,7 +24,9 @@ public sealed partial class GalleryWalk:MonoBehaviour{
     bool paused;
     Focus focus;
     Camera lens;
+    bool newJourney;
     void Awake(){
+        newJourney=!studio&&!pending;
         focus=GetComponent<Focus>();lens=GetComponent<Camera>();
         Application.targetFrameRate=60;
         // The first control used to synchronously decompress ~25 MiB of
@@ -36,6 +38,16 @@ public sealed partial class GalleryWalk:MonoBehaviour{
         if(Team!=null)ShowTeam(true);
         RimMusic.Follow(this);
         BindBrook();
+        ApplySun();
+    }
+    void Start(){
+        // Never displace a party restored from Study. Fixed-camera batch
+        // reviews own their setup. The route proof takes the live entrance.
+        if(!newJourney||!Application.isPlaying)return;
+        if(Application.isBatchMode&&Array.IndexOf(Environment.GetCommandLineArgs(),"-layerProof")<0)return;
+        if(!SelectHero(1)||!VisitSite(RimRoute.Site))
+            throw new InvalidOperationException("Could not land on the fault cup");
+        BeginPrologue();
     }
     public void Choose(int number){
         if(views==null||views.Length==0)return;
@@ -82,5 +94,5 @@ public sealed partial class GalleryWalk:MonoBehaviour{
         Transfer();
         SceneManager.LoadScene(studio?0:1);
     }
-    void Update()=>PlayFrame(Mathf.Min(.1f,Time.deltaTime));
+    void Update()=>WorldFrame();
 }

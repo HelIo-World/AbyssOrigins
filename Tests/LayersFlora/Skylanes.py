@@ -43,7 +43,8 @@ seed=catalog/'seed.dat'
 line=np.fromfile(catalog/'line.bin','<f4').reshape(-1,3)
 strip=np.fromfile(art/'InnerShore.bin',dtype='<f4').reshape(-1,4)
 height,radius,edge=strip[:,:3].T
-assert len(strip)==36865
+turns,tail=divmod(len(strip)-1,2048)
+assert turns>0 and not tail
 seeds=np.loadtxt(source,delimiter='\t')
 assert len(seeds)==377
 obstacles=[]
@@ -147,7 +148,7 @@ def clash(points):
     # Track the closest radial bank samples including the ground below the
     # lip, and neighbor bearings so diagonal approaches are also guarded.
     az=np.rint(np.arctan2(points[:,2],points[:,0])*(1024/pi)).astype(int)%2048
-    for lap in range(18):
+    for lap in range(turns):
         start=lap*2048
         if height[start+2048]>hi[1]+58 or height[start]<lo[1]-8:continue
         for side in (-11,-6,0,6,11):
@@ -188,6 +189,11 @@ def solve():
     # Allow an excursion on their far side, still in the same 64m stratum.
     detours=[(dx,dt,dh) for dx in range(-24,16,3) for dt in range(-60,61,5) for dh in range(-24,25,6) if abs(dt)>42]
     offsets.extend(sorted(detours,key=lambda q:q[0]**2+q[1]**2+2*q[2]**2))
+    # A close bank can now lie between two branch fans. Try the neighbouring
+    # opening on the same aerial tier before excluding an entire flock.
+    around=[(dx,dt,dh) for dx in range(-33,24,3) for dt in range(-85,86,5) for dh in range(-27,28,3)
+            if abs(dt)>60 or abs(dh)>24 or dx<-25 or dx>18]
+    offsets.extend(sorted(around,key=lambda q:q[0]**2+q[1]**2+2*q[2]**2))
     for idx,seed in enumerate(seeds):
         tier,k=map(int,seed[:2])
         assert -22<=tier<=33 and 0<=k<16

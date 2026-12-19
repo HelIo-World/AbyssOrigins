@@ -40,6 +40,7 @@ public sealed class LayersFlora : IDisposable
     readonly int[] seen=new int[FourthPlants.Count];
     readonly Plane[] frustum=new Plane[6];
     readonly Vector4[] planes=new Vector4[6];
+    readonly LeafShade shade;
     readonly Crop[] crops=new Crop[FourthPlants.Count];
     readonly GraphicsBuffer points,cells,staging;
     readonly ComputeShader seed;
@@ -70,6 +71,8 @@ public sealed class LayersFlora : IDisposable
         new Limits(1,5.65f,13f,27.7f),
         new Limits(1,5.01f,11f,26f),
         new Limits(1,4.4f,8.5f,21.5f,Meadow|Wood),
+        new Limits(2,2.55f,4.9f,10.9f,Meadow|Wood|(1<<8)),
+        new Limits(1,3.7f,7.4f,17.5f,Meadow|Wood|(1<<8)),
     };
     sealed class Crop : IDisposable {
         public readonly GraphicsBuffer[] output=new GraphicsBuffer[3];
@@ -118,7 +121,8 @@ public sealed class LayersFlora : IDisposable
         }
     }
 
-    public LayersFlora(Transform parent,Camera lens){
+    public LayersFlora(Transform parent,Camera lens):this(parent,lens,null){}
+    internal LayersFlora(Transform parent,Camera lens,Action<LeafShade,Vector3> footprints){
         owner=parent;
         camera=lens;
         if(!lens||SystemInfo.graphicsDeviceType==GraphicsDeviceType.Null)return;
@@ -138,6 +142,7 @@ public sealed class LayersFlora : IDisposable
         batch=new FourthBeds.Batch();
         upload=batch.Push;
         try {
+            shade=new LeafShade(seed,footprints);
             staging=new GraphicsBuffer(GraphicsBuffer.Target.Structured,batch.points.Length,16){name="Fourth/Updates"};
             points=new GraphicsBuffer(GraphicsBuffer.Target.Structured,FourthBeds.Max*FourthBeds.Block,16){name="Fourth/Soil"};
             cells=new GraphicsBuffer(GraphicsBuffer.Target.Structured,visible.Length,16){name="Fourth/Beds"};
@@ -219,6 +224,7 @@ public sealed class LayersFlora : IDisposable
             lightProbeUsage=LightProbeUsage.Off,reflectionProbeUsage=ReflectionProbeUsage.Off,
             worldBounds=new Bounds(eye,Vector3.one*162)
         };
+        shade.Start(eye,detail,small);
         int offset=0;
         for(int j=0;j<flora.Length;j++){
             var band=flora[j];var stock=crops[j];
@@ -239,6 +245,7 @@ public sealed class LayersFlora : IDisposable
                 SurfaceDraws++;
             }
         }
+        shade.Finish();
         scree?.Draw(ref draw,eye,frustum,clock);
         FlightDraws=flocks.Draw(ref draw,grid,clock,eye,frustum);
     }
@@ -247,6 +254,7 @@ public sealed class LayersFlora : IDisposable
         disposed=true;planted=false;scree=null;
         RenderPipelineManager.beginCameraRendering-=Draw;
         foreach(var crop in crops)crop?.Dispose();
+        shade?.Dispose();
         staging?.Dispose();cells?.Dispose();points?.Dispose();
     }
 }

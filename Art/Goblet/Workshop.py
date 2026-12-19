@@ -22,7 +22,13 @@ def setup():
     Form.groups.clear(); Form.mats.clear(); data.clear()
 def actor(name,low):
     data.clear()
-    if name in ('Basin','Fan','Bud','Shallow'):
+    if name in ('Mistwing','Cinderwing'):
+        import Pollinators
+        Pollinators.make(name,low)
+    elif name in ('Dewbell','Emberpod','Saltstar','Nightspray'):
+        import Underbloom
+        Underbloom.make(name,low)
+    elif name in ('Basin','Fan','Bud','Shallow'):
         import GiantCups
         GiantCups.plant(name,low)
     elif name in ('Elder','Vault','Slate','Lichen','Coil','Spore','Spring'):

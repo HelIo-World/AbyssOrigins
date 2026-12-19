@@ -55,7 +55,7 @@ public sealed class FourthBeds {
             int size=(n+1)*(n+1);
             int start=slot*Block;
             for(int i=0;i<size;i++){
-                var p=data[i];p.w=start+i;
+                var p=data[i];p.w=start+i+.5f*p.w;
                 points[count++]=p;
             }
         }
@@ -99,7 +99,11 @@ public sealed class FourthBeds {
             }
             t.bottom=Min(t.bottom,y);t.top=Max(t.top,y);
             t.sites|=1<<site;
-            samples[j++]=new Vector4(y,Clamp01(fertility),site,0);
+            // Reuse the unoccupied lane. Classify the sample itself so
+            // a loaded tile cannot leak caps across a biome boundary.
+            bool spores=(site==2||site==8)&&soil is FourthGround land&&
+                Descent.Mycelium(Descent.At(x,z,land.Station),1.8f);
+            samples[j++]=new Vector4(y,Clamp01(fertility),site,spores?1:0);
         }
         if(t.sites==0)return;
         // Keep the same 50 cm spacing as a tile refines. A 2 m patch must

@@ -2,6 +2,8 @@
 Compare References/Hideout/Thumbnails/shelter_05 and shelter_14.
 All dimensions Y up in metres. No proxy terrain is part of the source."""
 from Strata import *
+import Climber
+
 def at(arr,y,x):
     h,w=arr.shape[:2]
     y=np.asarray(y).clip(0.,1.)*(h-1)
@@ -73,20 +75,6 @@ def chain(s,p,h,a,r,green=True):
     if green:
         s.orb('Dew',path[-1]-.015*UP,(.014,.022,.014),'aebab4',GLASS,6,4)
 
-def bracket(s,p,d,r,seed):
-    """Layered woody fans edge the damp buttress."""
-    frame=rot_y(d)
-    count=s.n(19,7)
-    a=np.linspace(-1.152,1.152,count)[None]
-    t=np.array([.08,.86,1.,.924,.746,.583,.379,.01])[:,None]
-    y=np.array([-.091,-.129,-.069,.039,.137,.149,.215,.261])[:,None]
-    w=(1.+.067*np.sin(6*a+seed)+.047*np.cos(13*a+seed))*r
-    T=np.arange(len(t))[:,None]
-    pos=point(.78*np.sin(a)*t*w,(y+.051*np.sin(4.*a+seed)+.03*np.cos(8.*a))*r,t*np.cos(a)*w)
-    C=hue('78553a','caac74',soft(4.,2.,T)*soft(.0,2.,T)+.083*np.sin(5.*a))
-    C=hue(C,'432f21',soft(4.,7.,T)+.344*(T==5.))
-    s.mesh('Year ring',p+pos@frame.T,C,BARK)
-
 def wood(s,rows,seed,level=2,twist=.42,tip=0.):
     """Each limb follows an irregular vein field, with ochre clefts below
     the dark bark and pale lichen pooling above the buttress."""
@@ -108,12 +96,26 @@ def wood(s,rows,seed,level=2,twist=.42,tip=0.):
     upness=axis[...,1]
     glow=.182+.379*t+.199*np.sin(a*2+t*3.087+seed)+.631*scar+.831*bark+.152*upness
     mc=.382+.226*np.cos(4.*a+seed)+.297*np.sin(11.*a+19.*t+.1*seed)+upness*.58
-    c=hue('252721','916e48',glow)
+    c=hue('2a2422','9d7350',glow+.053)
     moss=hue('25452b','72954a',glow+.17)
-    c=hue(c,moss,soft(.251,.686,mc)*.946)
+    c=hue(c,moss,soft(.291,.738,mc)*.824)
     c=hue(c,'1b2621',.451*soft(-.07,-1.27,p[...,1]))
     if tip:c=hue(c,'697731',tip*soft(.67,1.,t))
-    s.mesh('Old growth',p,c,BARK,loop=True,st=curve_uv(t0/TAU,t),weight=-4.)
+    # Close with a shared normal but independent unwrapped grain coordinates.
+    # The longitudinal metre scale and the circumferential period are based
+    # on the same guide curve in both meshes; no sliding across a LOD fade.
+    guide=spline(rows,6)
+    length=np.r_[0.,np.cumsum(np.linalg.norm(np.diff(guide[:,:3],axis=0),axis=1))]
+    sdist=np.interp(t[:,0],np.linspace(.0,1.,len(guide)),length)[:,None]
+    repeat=max(1,round(2.196*guide[:,3].mean()))
+    grain=curve_uv(np.linspace(0,repeat,lines+1)[None]+.071*seed,
+                    sdist*.229+.148*seed)
+    across=np.roll(p,-1,axis=1)-np.roll(p,1,axis=1)
+    N=norm(np.cross(across,np.gradient(p,axis=0)))
+    outward=norm(.877*np.where((N*axis).sum(-1,keepdims=True)<0,-N,N)+.123*axis)
+    def seam(A):
+        return np.concatenate((A,A[:,:1]),axis=1)
+    s.mesh('Old growth',seam(p),seam(c),BARK,st=grain,n=seam(outward),weight=-4.125)
     if level>=2:
         # Thumb-thick tendons stay rooted through the turn of the bark.
         for i in range(s.n(7 if level==3 else 3,1 if level==3 else 0)):
@@ -161,32 +163,90 @@ def wood(s,rows,seed,level=2,twist=.42,tip=0.):
                      '274025','799d47',bend=h*.09,phase=a,roll=.69,steps=5,cols=3,weight=.25)
     return p
 
+def bark_normal(locus,u,a):
+    P=at(locus,u,a)
+    around=at(locus,u,a+.012)-at(locus,u,a-.012)
+    along=at(locus,u+.011,a)-at(locus,u-.011,a)
+    N=norm(np.cross(around,along))
+    center=at(locus.mean(axis=1,keepdims=True),u,.0)
+    return P,np.where((N*(P-center)).sum(-1,keepdims=True)<0,-N,N)
+
+def surface_extents(locus,u,a,scale):
+    ring=at(locus,u,a)-at(locus,u,a+.5)
+    radius=.5*np.linalg.norm(ring)
+    line=np.linalg.norm(at(locus,u+.05,a)-at(locus,u-.05,a))
+    half=min(.133,scale*.116/max(.13,line),u-.008,.992-u)
+    breadth=min(.109,.132*scale/max(.16,radius))
+    return half,breadth
+
+def knot(s,locus,anchor,azimuth,scale,seed,sprout=True):
+    """A limb scar in the trunk, with a raised lip of live sapwood.
+    The scar runs across the actual ridges, including on a steep root."""
+    if s.far:return
+    half,span=surface_extents(locus,anchor,azimuth,scale)
+    t=np.arange(15)[None]*TAU/15.
+    r=np.array([.023,.352,.529,.618,.716,.819,1.04])[:,None]
+    curl=.159*np.sin(2.03*np.cos(t)+seed)
+    lobe=r*(1.+.09*np.sin(t*3+seed)+.08*np.sin(6*t-seed))
+    u=anchor+half*lobe*.76*np.cos(t)
+    a=azimuth+.662*span*lobe*(np.sin(t)+curl+.26*np.cos(t))
+    P,N=bark_normal(locus,u,a)
+    ridge=np.array([.032,.063,.115,.182,.149,.098,-.115])[:,None]
+    relief=scale*(ridge+.052*lobe*np.cos(4*t+seed)+.057*lobe*np.sin(t))
+    P+=N*relief[...,None]
+    rim=np.array([.04,.13,.25,.64,.7,.46,.36])[:,None]
+    tone=rim+lobe*(.1*np.sin(5*t+seed)-.12*np.cos(t))
+    C=hue('251f19','997348',tone)
+    C=hue(C,'506235',soft(.53,.991,r)*soft(-.32,.87,np.cos(t+.63*seed)))
+    s.mesh('Old branch • collar',P,C,BARK,loop=True)
+    if sprout:
+        i=int(np.argmax(P[4,:,1]));q=P[4,i]
+        Climber.fountain(s,q,np.arctan2(N[4,i,0],N[4,i,2]),seed,scale*.916,7,.59)
+
 def moss(s,locus,seed,count=13,scale=.37,hang=0.):
+    """Trailing islands of moss adhere to the underside of each fork.
+    Roll the outer edge back inside the bark, even on a crooked root."""
     if s.far:return
     from Foliage import sprays
     tufts=[]
     rng=np.random.default_rng(round(1832*seed+3911))
+    az=np.linspace(-1.,1.,5)[None]
+    t=np.linspace(-1.,1.,7)[:,None]
     for i in range(count):
-        u=rng.uniform(.069,.91);a=i*.382+.631*seed
-        p=at(locus,u,a)
-        n=unit(np.cross(at(locus,u,a+.014)-p,at(locus,u+.011,a)-p))
-        r=scale*(.39+rng.random()*.711)
-        q=p-.26*r*n
-        k=s.orb('Folded moss',q,(r*.717,r*.591,r*.887),'497135',MOSS,8,5,
-            frame=rootframe(p,n),power=.857,ruffle=.29)
-        palette_y(k,'263d27','719740',q[1]-.39*r,q[1]+r*.77)
-        if i%3==0:spray(s,p+n*r*.38,r,a,reach=.577,tip=-.273)
+        u=rng.uniform(.087,.88)
+        a=i*.382+.631*seed
+        r=scale*(.418+rng.random()*.685)
+        q,n=bark_normal(locus,u,a)
+        if q[1]<-.156:continue
+        half,span=surface_extents(locus,u,a,r)
+        leaf=(.13+.87*np.maximum(.0,1.-t*t)**.55)*(1.+.14*np.sin(8.*t+a))
+        h=u+half*(.926*t+.047*az)
+        b=a+span*(.172*np.sin(a+t*3.24)+az*leaf)
+        P,N=bark_normal(locus,h,b)
+        softcore=(1.-abs(az)**1.51)*(1.-abs(t)**2.45)
+        lobe=.071*np.sin(2.4*az+9.*t+a)+.052*np.cos(7.*az-2.*t+seed)
+        shell=r*((.302+lobe)*softcore-.107)
+        P+=N*shell[...,None]
+        tone=.53+.351*softcore+.169*N[...,1]+lobe+.091*t
+        C=hue('213e2c','789a46' if i%4 else '9fa94c',tone-.114)
+        s.mesh('Root felt',P,C,MOSS)
+        bearing=np.arctan2(n[0],n[2])
+        if i%5==1 and n[1]>-.157:
+            Climber.fountain(s,P[3,2],bearing,a,r*1.46,7)
         else:
-            frame=rootframe(p,n)
-            for j in range(6):
-                b=a+2.4*j
-                half=(.53+.17*sin(i*3.12+b))*r
-                blade=frame@arm(b)
-                tip=q+r*(.84*blade+.42*n)+half*(.62*n+.447*blade-.413*UP)
-                tufts.append((q+.29*r*blade,tip,.197*half,frame@side(b),.38*half*n,
-                    col('2a4824'),hue('648c38','a2b950',.32+.25*sin(b)+.36*n[1])))
-        if i%4==2 and n[1]<.2 and hang>0.:
-            chain(s,p,hang*(.31+.684*rng.random()),a,.73)
+            tangent=rootframe(q,n)
+            for j in range(5):
+                turn=a+2.399*j
+                side0=tangent@arm(turn);across=tangent@side(turn)
+                origin=P[2+j%3,2]
+                length=r*(.291+.183*sin(i*3.12+turn)+.134)
+                tip=origin+length*(.53*n+.737*side0-.637*UP)
+                tufts.append((origin,tip,.217*length,across,.375*length*n,
+                    col('24472d'),hue('60843b','b9c65d',.32+.25*sin(turn)+.36*n[1])))
+        if hang>0. and n[1]<.18 and i%5==2:
+            fall=min(hang*(.397+.589*rng.random()),P[3,2,1]-.381)
+            if fall>.29:
+                Climber.tendril(s,P[3,2],fall,bearing,a,.846+.237*sin(a))
     sprays(s,'Clubmoss • frills',tufts,True,.13)
 
 def crown(s,p,rx,h,angle,seed):
@@ -319,20 +379,19 @@ def buttresses(s,org,seed,scale,number=10,sidewall=0):
         if s.far:continue
         moss(s,q,seed+j,6,.33*scale)
         if j%3==0:
-            for k in range(3):
-                f=anchor(.534-.086*k,1.194*rim+.309*k)+scale*side(a)*base*.376
-                bracket(s,f,a+.271,.761*scale-.084*k,j*2.4+k)
+            knot(s,q,.382+.051*cos(a),.073*j+.51,.427*scale,seed+j,j%2==0)
         fork=[[*anchor(.388,.87),.231*scale],[*(anchor(.651,.446)+side(a)*.819*scale),.34*scale],
               [*(anchor(.884,.102)+side(a)*1.121*scale),.186*scale],
               [*(anchor(.991,-.312)+side(a)*.894*scale),.079*scale]]
         wood(s,fork,a,1,.49)
         spray(s,anchor(.771,.328),scale*.456,a+.62,.57)
-        for k in range(3):
-            x=anchor(.688+.109*k,.108)
-            x+=side(a)*(.549+.321*cos(j+k))
-            h=.277+.196*cos(j*1.44-k)**2
-            q=s.orb('Pooled moss',x,(h*1.16,h*.515,h*.953),'40672d',MOSS,8,5,power=.757,ruffle=.179)
-            palette_y(q,'244328','769538',x[1]-h*.31,x[1]+h*.59)
+        # Fingers of green emerging from the trough between two roots.
+        for i,t in enumerate((.553,.719)):
+            ring=at(q,t,np.arange(24)/24.)
+            b=ring[np.argmax(ring[:,1])]
+            if b[1]>.032:
+                Climber.fountain(s,b,a+(-1 if i else 1)*.937,a+i,
+                                 scale*(.461+.114*cos(a*3.27+t)),7,.432)
 
 def elder(s):
     s.group='61 Mossy saddle'
@@ -342,10 +401,9 @@ def elder(s):
             [.351,14.782,-1.116,.221],[.603,16.791,-1.772,.061]],2.732,3,1.517)
     moss(s,p,6.441,33,.572,2.61)
     buttresses(s,v(0.,0.,0.),1.237,1.)
-    for k in range(6):
-        a=-1.139+.021*k
-        q=at(p,.277+.011*k,a+.223*k)
-        bracket(s,q,a+2.412*k,.637-.031*k,k*1.242)
+    knot(s,p,.27,.34,.92,3.881)
+    knot(s,p,.214,.76,.767,5.232,False)
+    knot(s,p,.381,.125,.59,2.79)
     s.group='62 Bent rafters'
     limbs=[
     ([[-.29,3.472,.14,.99],[-1.59,4.89,.012,.93],[-2.41,5.447,-.791,.764],
@@ -374,6 +432,12 @@ def elder(s):
         wood(s,fork,seed+4.199,1)
         crown(s,q,r*.763,h*.806,a,seed+4.32)
         crown(s,endpoint,r,h,a+1.36,seed)
+        if i in (0,2,3):
+            spur=np.array(rows[2][:3])
+            # Small offshoots on the outer side of each crook frame negative
+            # space below the taller crown, above the playable capsule.
+            end=spur+arm(a+.49*cos(seed))*2.178+UP*(.572+.44*sin(a+seed))
+            Climber.thicket(s,spur,end,.165,seed+2.37,1.39 if i==0 else 1.17)
     crown(s,v(.603,16.791,-1.772),3.971,2.214,.734,3.117)
     for j,(p,q,h) in enumerate([
         ((-3.629,6.956,-1.199),(.56,7.788,.241),2.47),((.834,7.62,.319),(4.184,9.229,-.277),2.23),
@@ -401,9 +465,9 @@ def vault(s):
                     [*(p+v(.827*i,6.848,2.657)),.68],[*q,.371]],2.366+i,2)
         moss(s,stem,51.37+i,15,.281,2.871)
         crown(s,q,2.17,1.711,.811+i*.73,17.215+i)
-        for j in range(4):
-            x=4.517-.223*j
-            bracket(s,v(x*i,1.12+.281*j,-.84+i*.34),pi-.45*i,.813-.086*j,j*.847)
+        knot(s,b,.295+i*.072,.47-i*.226,.857,4.75+i,i>0)
+        branch=p+v(.51*i,5.12+i*.461,.32)
+        Climber.thicket(s,branch,branch+v(1.689*i,.324,-1.695),.148,8.2+i,1.31)
     s.group='64 Arch'
     carrier=wood(s,[[-4.621,4.347,-.471,1.273],[-3.149,5.855,.183,1.097],
          [-2.342,6.314,-.091,.89],[-1.12,6.824,-.361,.964],[.683,6.66,-.37,1.029],
@@ -426,7 +490,11 @@ def vault(s):
         c=.086+.83*i/s.n(22,10)
         k=at(carrier,c,.49+.14*sin(1.273*i))
         h=min(k[1]-3.89,2.24+.81*cos(i*5.432))
-        if h>.3:chain(s,k,h,1.713*i,.91+.434*sin(1.784*i)**2,i%3!=1)
+        if h<=.3:continue
+        if i%4==2:
+            Climber.tendril(s,k,h,pi+1.014*cos(i),8.316+i,1.137)
+        else:
+            chain(s,k,h,1.713*i,.81+.323*sin(1.784*i)**2,i%3!=1)
     for j,(p,q,h) in enumerate([
         ((-3.196,5.856,.323),(.71,6.769,-.33),1.331),
         ((.0,6.131,.0),(3.714,5.322,.177),1.027),

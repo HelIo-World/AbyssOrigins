@@ -17,7 +17,10 @@ def hole(a,z,w):
     yo=3.887+5.19*signed(c,.452)+.289*np.sin(8*a)+.14*np.cos(6*a+z)
     p=point(mix(x,xo,w),mix(y,yo,w),u)
     d=field(p[...,0]+p[...,1],p[...,2],1.524)
-    p+=point(.087*d*s,.083*d*c,.149*d)
+    bed=.863*y+.201*x+.084*u+.093*np.sin(1.16*x)
+    joint=np.sin(6.28*bed+.188*d)
+    rift=soft(.39,.874,joint)*(.25+.75*soft(-.4,.67,d))
+    p+=point((.087*d+.055*rift)*s,(.083*d+.037*rift)*c,.149*d+.079*rift)
     return p
 
 def spike(s,p,size,seed,direction=FRONT,colour='746340'):
@@ -48,9 +51,8 @@ def spike(s,p,size,seed,direction=FRONT,colour='746340'):
         s.orb('Lichen',p0,(r0,r0*.45,r0*1.373),'647741' if j%2 else '737849',MOSS,8,5,ruffle=.21)
 
 def chute(s):
-    rng=np.random.default_rng(28315)
     s.group='41 Burrow mouth'
-    a=np.linspace(.0,TAU,s.n(109,41),endpoint=False)[None]
+    a=np.linspace(.0,TAU,s.n(157,53),endpoint=False)[None]
     # From the inside of the front rim, through the rough passage, around
     # the back face, back to the nearest rock lip.
     curve=[
@@ -69,43 +71,54 @@ def chute(s):
     x,y,h=P.transpose(2,0,1)
     shadow=soft(.44,2.136,np.abs(z))
     f=field(x+y*1.44,h,.821)
-    wash=.188+.52*shadow+.19*f+.083*np.sin(17*a+3*z)+.092*np.cos(y*12.459)
-    c=hue('493b33','bfa784',wash)
-    c=hue(c,'847950',soft(.35,.89,field(x,h+y*1.07,.678))*.461)
-    s.mesh('Wormway',P,c,ROCK,loop=True,closed=True)
-    # Feathered deposits arranged radially around the excavated exit.
-    for j in range(s.n(76,21)):
-        rng=np.random.default_rng(128+j)
-        b=j*2.39996
-        d=rng.uniform(.067,.236)
-        ai=round(b*P.shape[1]/TAU)%P.shape[1]
-        p=mix(P[-1,ai],P[0,ai],.6)
-        f=unit(point(np.sin(b),np.cos(b),.0))
-        axis=unit(np.cross(f,FRONT))
-        size=rng.uniform(.106,.29)
-        h=.121+size*.943
-        t=np.linspace(.0,1.,s.n(7,4))[:,None]
-        a=np.linspace(.0,TAU,s.n(9,5),endpoint=False)[None]
-        r=size*(1.-.943*t**2.78)*(.856+.194*np.cos(a*4.+j)+.173*np.sin(a*2.-t*4))
-        x=.62*r*np.sin(a)
-        y=r*np.cos(a)
-        q=p+(t*h)[...,None]*(FRONT*.826+f*.616)+y[...,None]*f+x[...,None]*axis
-        c=hue('58453a','b4a57c',.19+.57*t+.111*np.sin(3*a+b))
-        s.mesh('Accretion',q,c,ROCK,loop=True)
-        if s.far:continue
-        for k in range(3):
-            yi=int(rng.integers(-3,4))
-            xi=(ai+k-1)%P.shape[1]
-            co=rng.dirichlet((1.,1.,1.))
-            grain=co[0]*P[yi,xi]+co[1]*P[yi,(xi+1)%P.shape[1]]+co[2]*P[yi+1,xi]
-            r0=rng.uniform(.059,.243)
-            s.stone('Crumb',grain,(r0,r0*rng.uniform(.53,1.32),r0*.899),'5e4a3a','ab936e',
-                 seed=b+k,k=7,lev=4,dip=.391)
-        if j%4 or cos(b)<.019:continue
-        q0=P[3,ai]+.19*f
-        q1=P[4,ai]-.129*f
-        q2=q1-f*rng.uniform(.093,.437)+axis*.169+FRONT*.476
-        s.stroke('Broken tooth',[q0,q1,q2],[.182,.104,.009],'86725a',ROCK,6,2,axis=axis)
+    # Differential weathering opens the existing bedding, with the
+    # inside of the rock smoother than the fresh chipped reveal. The
+    # aperture still follows the same passable cross section.
+    strata=.863*y+.201*x+.084*h+.093*np.sin(x*1.16)
+    former=np.sin(6.3*strata+.132*f)
+    quartz=soft(.18,.973,np.sin(9.62*strata+.18*f))
+    stain=soft(-.51,.81,field(x,h+y*1.07,.678))
+    wash=.128+.52*shadow+.091*f+.053*np.sin(8*a+3*z)+.066*former+.148*quartz
+    c=hue('342f30','b58c64',wash)
+    c=hue(c,'606e61',stain*.427)
+    c=hue(c,'343136',soft(.62,.997,-former)*.346)
+    s.mesh('Wind-hollowed passage',P,c,ROCK,loop=True,closed=True,weight=-4.25)
+    s.group='41b Weathered reveal'
+    def apron(theta,span,width,section):
+        # A set of partial layers keys into the mouth itself. Each is
+        # anchored to the same base mesh on its two long sides and ends.
+        nodes=P.shape[1]
+        sweep=np.linspace(0.,1.,s.n(21,10))[None]
+        b=theta+span*(sweep-.5)
+        along=b*nodes/TAU
+        i=np.floor(along).astype(int)
+        t=np.array([0,.154,.31,.42,.67,.794,.862,1] if not s.far else [0,.31,.67,.82,1])[:,None]
+        slices=[-5,-4,-3,-2,-1,0,1,2,3] if not s.far else [-3,-2,-1,0,1,2]
+        layer=t*(len(slices)-1)
+        k=np.minimum(len(slices)-2,np.floor(layer).astype(int))
+        def skin(order):
+            rows=np.asarray(slices)[k+order]
+            return mix(P[rows,i%nodes],P[rows,(i+1)%nodes],(along-i)[...,None])
+        ground=mix(skin(0),skin(1),(layer-k)[...,None])
+        # Intersect the existing face at the two returns, so the fragment
+        # can carry a dark overhang with no gap beneath it.
+        cut=soft(.0,.16,sweep)*soft(1.,.786,sweep)
+        scallop=soft(.221,.89,np.cos(21*b+section))
+        weather=.916+.139*np.sin(9.861*b+section)+.084*np.sin(38.1*b+1.19*t)
+        projection=width*cut*weather*(.47+.58*np.sin(t*pi).clip(0.)**.71)*(1-.34*scallop)
+        overlap=.173*soft(.68,1.,t)+.196*soft(.28,0,t)+.159*(1-cut)
+        step=np.interp(t,[0,.32,.447,.65,.796,.86,1],[.017,.186,.087,.168,.127,-.061,-.023])
+        x=(step*.628+.017)*cut
+        surface=ground+point(np.sin(b)*x,np.cos(b)*x+.17*projection,overlap-projection)
+        groove=soft(.39,.71,t)*soft(.831,.773,t)
+        tone=.41+.176*np.sin(11.7*b+section)+.13*np.cos(t*16.81)+.211*(1-t)-.14*groove
+        c=hue('432f29','ba976d',tone)
+        c=hue(c,'b3a884',.427*soft(.1,.32,t)*soft(.403,.32,t))
+        s.mesh('Undercut mineral lip',surface,c,ROCK,weight=-4.25)
+    for j,(a0,span,w0) in enumerate([(-2.63,.58,.158),(-1.906,.773,.319),(-1.14,.717,.168),
+                 (-.627,.413,.327),(-.171,.596,.182),(.423,.471,.347),(.893,.485,.213),
+                 (1.66,.709,.271),(2.13,.363,.169),(2.762,.912,.135)]):
+        apron(a0,span,w0,j)
     s.group='42 Sheared shaft'
     core=[(.063,6.146,-.198,3.467,1.457),(.238,7.373,-.011,3.972,1.808),
           (.0,9.463,.111,3.828,1.65),(-.187,10.731,.149,3.791,1.53),
@@ -123,45 +136,47 @@ def chute(s):
         path[:,3]*=.113+.078*cos(1.732*j)**2
         path[:,4]*=.27+.174*sin(.396*j)**2
         pillar(s,'Fissure',path,.345+j,'514638','988d6f',s.n(7,5),grain=.113)
-    s.group='43 Strata ledges'
-    for j in range(65):
-        if s.far and j%3:continue
-        rng=np.random.default_rng(3837+j)
-        x=rng.uniform(-3.967,3.422)
-        y=rng.uniform(6.671,16.518)
-        depth=1.497-.787*(abs((x+.38)/4.))**3
-        p=point(x,y,-depth)
-        size=rng.uniform(.224,.789)
-        tilt=rot_x(rng.uniform(.077,.36))@rot_z(.128*cos(j*1.618))
-        s.flake('Laminated shelf',p,tilt,1.25*size,.717*size,.258*size,'574335','968469',ROCK,j)
-        if s.far:continue
-        for k in range(3):
-            s.flake('Eroded folia',p+.113*UP*k+.127*RIGHT*(k-1),tilt,1.237*size,.563*size,.097*size,
-                '67503d','a18e74',ROCK,j+k*.112)
-    for j in range(s.n(34,9)):
-        rng=np.random.default_rng(1442+j)
-        half=1 if j%2 else -1
-        y0=rng.uniform(.65,5.613)
-        p=point(half*rng.uniform(2.636,3.818),y0,-1.543)
-        w0=rng.uniform(.288,.686)
-        s.stone('Exposed strata',p,(w0,.811*w0,.84*w0),'59463a','9b8c61',seed=j*.855,k=s.n(9,5),lev=s.n(5,4),dip=.39*half)
+    s.group='43 Folded scarp'
+    # One contiguous bed with its own subdued undercut. The tails taper
+    # into the parent column. Short laminated ridges are part of its face.
+    def bed(p,width,thickness,offset,seed):
+        u=np.linspace(-1.,1.,s.n(25,11))[None]
+        v=np.array([-1.,-.71,-.55,-.258,-.083,.07,.186,.329,.54,.781,1.])[:,None]
+        out=np.array([-.27,.31,.69,.813,.743,.873,1.,.906,.727,.35,-.23])[:,None]
+        if s.far:
+            v=v[[0,2,3,6,8,10]]
+            out=out[[0,2,3,6,8,10]]
+        weather=soft(.56,1.,abs(u-.03*np.sin(u*3.716+seed)))
+        chop=soft(-.27,.913,np.cos(11.4*u+seed+.583*v))*.124
+        line=.912+.067*np.sin(5.67*u+seed)-chop+.053*np.cos(u*23.-.419*v+seed)
+        x=width*(u+.068*v+.035*np.sin(3.87*v+2.661*u+seed))
+        y=thickness*(v*(1.-.67*weather)+.125*np.sin(4.52*u+seed)+.036*np.sin(u*15.+v))
+        z=offset*(.53*weather+.15-.68*out*(1.-weather)*line)
+        p=p+point(x,y-.22*x,z+.053*np.cos(4.*u+v+seed))
+        light=.276+.353*soft(-.231,.487,v)+.148*np.cos(18.69*u+seed)-.34*chop
+        light+=.137*np.cos(14.*v)+.084*soft(.37,.56,np.sin(5.438*u+.2*v))
+        c=hue('44352e','b49373',light)
+        s.mesh('Discontinuous bed',p,c,ROCK,weight=-4.25)
+    for j,(x,y,width,thickness,depth) in enumerate([
+            (-1.831,8.32,1.24,.567,.446),(.317,8.816,1.264,.351,.483),(1.226,9.713,.883,.386,.326),
+            (-1.29,11.261,1.98,.495,.393),(.848,11.086,1.14,.684,.659),(-.47,14.17,1.347,.514,.517)]):
+        bed(v(x,y,-1.6+.496*(abs((x+.261)/4.))**2+.167*sin(j*4.718)),width,thickness,depth,j*1.541)
+    for j,angle in enumerate([-2.116,-1.57,-1.324,-.796,-.413,.743,1.204,1.59,2.271]):
+        k=round(P.shape[1]*angle/TAU)%P.shape[1]
+        origin=P[-6 if not s.far else -3,k]
+        width=.548+.312*cos(j*2.37)**2
+        bed(origin+v(.0,.112*sin(1.931*j),.046),width,.173+.138*cos(1.67*j)**2,.297+.29*sin(j*3.79)**2,1.61*j)
     s.group='44 Needle perches'
-    for j,row in enumerate([(-2.79,2.31,-1.713,.932),(.74,.78,-1.983,.558),(2.672,3.81,-1.974,.832),
-               (-1.476,6.107,-1.788,1.242),(2.52,7.191,-1.418,.606),(-3.09,8.163,-1.373,.91),
-               (.507,9.443,-1.112,.637),(-2.081,10.869,-1.05,.881),(2.46,11.833,-.959,1.169),
-               (-.768,13.127,-1.282,1.292),(-3.29,14.191,-.793,.776),(1.961,15.644,-1.287,.768),
-               (-2.13,15.882,-.968,1.365)]):
+    for j,row in enumerate([(-2.721,6.34,-1.427,.622),(1.437,7.992,-1.331,.448),
+               (-1.476,10.61,-1.34,.742),(2.32,12.927,-1.117,.866),
+               (-3.01,13.861,-.849,.41),(-1.39,15.111,-1.024,.607)]):
         p=np.array(row[:3])
         spike(s,p,row[-1],j+1.,unit(v(.237*sin(j*3.91),.241*sin(j*1.96),-1.)))
     s.group='45 Entrance shale'
-    for j in range(54):
+    for j in range(35):
         if s.far and j%3:continue
         a=j*2.3999
-        p=v(3.14*sin(a),.066,1.829*cos(a))
-        r=.317+.427*cos(j*1.63)**2
-        s.stone('Fragment',p,(r*1.29,.617*r,r),'3f322b','827754',seed=j,k=s.n(9,6),lev=s.n(5,4))
-        if s.far:continue
-        for k in range(3):
-            r2=r*(.19+.29*sin(.957*j+k)**2)
-            p0=p+arm(a+.173*k)*r*1.211
-            s.flake('Gravel',p0,rot_y(a)@rot_x(.186+.417*sin(k*1.011+j)),r2,r2*.719,r2*.449,'513e32','968772',ROCK,j+2*k)
+        p=v(3.37*sin(a),-.017,1.787*cos(a))
+        r=.241+.436*cos(j*1.63)**2
+        s.flake('Slumped slate',p,rot_y(a+.31)@rot_x(.276*cos(j*1.461)),r*1.43,r*.94,r*.447,
+            '412f2b','857860',ROCK,j*.21)

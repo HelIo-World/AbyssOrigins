@@ -52,7 +52,7 @@ public static class ColdCheck {
                 float groundY=Rise(s,dist,Cross(s));
                 float delta=m.p.y-groundY;
                 if(Abs(s-Jets)<28)throw new Exception("Too close to hot vent.");
-                if(Abs(s-Blue)<45||Abs(s-Bones)<55||Abs(s-16896)<51)
+                if(Abs(s-Blue)<45||Abs(s-Bones)<55||Abs(s-FrostRib)<51)
                     trace.WriteLine(FormattableString.Invariant($"{index}\t{kind}\t{s:F2}\t{dist:F2}\t{delta:F2}\t{m.x.magnitude:F2}\t{m.p.x:F2}\t{m.p.y:F2}\t{m.p.z:F2}\t{m.z.x:F2}\t{m.z.z:F2}"));
                 if(kind>=6){
                     foreach(Vector3 q in pins[kind]){
@@ -104,8 +104,8 @@ public static class ColdCheck {
         int frames=0,draws=0,peak=0,peakS=0,visible=0,full=0,peakFull=0;double avg=0;
         var timer=Stopwatch.StartNew();
         Plane[] planes=new Plane[6];
-        for(int s=6508;s<18127;s++){
-            if(s>7140&&s<9875)continue;
+        for(int s=ColdStart-22;s<ShoreStart+27;s++){
+            if(s>ColdEnd+30&&s<ForestStart-55)continue;
             Vector3 pos=Surface(s)+Vector3.up*1.38f;
             core.Cull(pos,null);
             if(core.Triangles>peakFull){peakFull=core.Triangles;full=s;}

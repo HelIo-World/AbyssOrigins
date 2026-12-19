@@ -113,9 +113,10 @@ public sealed partial class FieldBook : IDisposable {
         atlasWidth=shaped?input.ReadUInt16():marks.width;
         atlasHeight=shaped?input.ReadUInt16():marks.height;
     }
-    void Begin(bool onLayer,float s,int hero){
+    int DestinationDepth=>selected==RimRoute.Site?RoundToInt(9000-RimRoute.Seat(RimRoute.High).y):Descent.Book[selected].depth;
+    void Begin(bool onLayer,float s,int hero,float currentDepth){
         here=onLayer?Descent.Closest(s):-1;
-        depth=onLayer?RoundToInt(Descent.Depth(s)):0;
+        depth=onLayer?RoundToInt(currentDepth):0;
         selected=here<0?0:here;
         party=Clamp(hero,0,2);
         visible=true;inspect=false;keyboard=true;
@@ -143,13 +144,13 @@ public sealed partial class FieldBook : IDisposable {
 
     // Update polls the mouse and keyboard only while focused. No cursor
     // changes. Paint remains read-only so layout and repaint cannot jump twice.
-    public bool Controls(bool studio,bool onLayer,float station,int hero){
+    public bool Controls(bool studio,bool onLayer,float station,int hero,float currentDepth){
         if(disposed)return false;
         if(studio){visible=false;pending=-1;return false;}
         if(!Application.isFocused||Application.isBatchMode)return visible;
         if(Input.GetKeyDown(KeyCode.V)){
             if(visible)Choose(-1);
-            else Begin(onLayer,station,hero);
+            else Begin(onLayer,station,hero,currentDepth);
             return true;
         }
         if(!visible)return false;
@@ -229,7 +230,7 @@ public sealed partial class FieldBook : IDisposable {
             if(hover==Go)Art(139,23,585);
             Art(141,27,594);
             Art(54+selected,164,595,.88f);
-            Number(Descent.Book[selected].depth,415,597);
+            Number(DestinationDepth,415,597);
             return;
         }
         if(hover==Here&&here>=0)Art(139,23,585);
@@ -263,7 +264,7 @@ public sealed partial class FieldBook : IDisposable {
         Art(143,29,q.shorter?422:577);
         if(!q.shorter){
             Art(27+selected,40,535);
-            int relative=here<0?Descent.Book[selected].depth:Descent.Book[selected].depth-depth;
+            int relative=here<0?DestinationDepth:DestinationDepth-depth;
             Art(here<0?134:relative==0?(here==selected?142:137):relative>0?135:136,40,500);
             if(relative!=0)Number(Abs(relative),207,500);
             Art(hover==Go?107:106,389,502);

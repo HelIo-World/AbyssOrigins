@@ -33,8 +33,8 @@ def tree(p,f):
 def shifted(name,at,yaw,size):
     p,tri,box=load(name)
     return (p*size)@turn(yaw).T+at,tri
-station=np.arange(36865)*.5
 strip=np.fromfile(art/'InnerShore.bin',dtype='<f4').reshape(-1,4)
+station=np.arange(len(strip))*.5
 height,radius,edge=strip[:,:3].T
 a=station*pi/512.
 axis=np.stack((np.cos(a),np.sin(a)),axis=-1)

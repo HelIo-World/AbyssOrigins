@@ -100,6 +100,6 @@ def grow():
         if '--epiphytes' not in sys.argv:beds()
         if '--ground-only' in sys.argv:return
         import Frost
-        Frost.scatter(write,seeds)
+        Frost.anchors(Frost.scatter(write,seeds))
 if __name__=='__main__':grow()
 

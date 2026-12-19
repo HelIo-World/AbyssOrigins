@@ -195,82 +195,45 @@ class Chalice(Vessel):
                     P=np.stack([path2-d2,path2+d2],axis=1)
                     color=hue('75803d','ded85b',soft(.0,.28,np.linspace(.0,1.,len(P)))[:,None])
                     self.mesh('Distant curls',P,color,LIGHT)
-    def water(self):
-        if not self.pool:return
-        self.group='08 Rain pool'
-        n=self.n(157,53)
-        a=np.linspace(.0,TAU,n,endpoint=False)[None,:]
-        r=np.linspace(.01,9.678 if self.walk else 10.217,self.n(26,6))[:,None]
-        p=self.shape(a,r,.0)
-        p[:,:,1]=-.004
-        x=p[:,:,0];z=p[:,:,2]
-        green=.16+.513*soft(2.,9.7,r)+.172*field(x,z,.53)+.191*field(x,z,1.07,12.)
-        shade=soft(7.628,9.891,r+.218*np.sin(17*a))
-        c=hue('357766','93caab',green)
-        c=hue(c,'395e3f',.371*shade)
-        self.mesh('Collector',p,c,POND,loop=True,st=curve_uv(x*.13,z*.13),weight=1. if self.walk else .0)
-        if self.far:return
-        for j in range(54):
-            a=(j+.371*cos(3.*j))*TAU/54.
-            if self.mouth(a)>.0 or self.overflow(a)>.0:continue
-            rng=np.random.default_rng(280+j)
-            # A pale, slightly broken wet rim, drawn in the water plane.
-            d=9.381 if self.walk else 9.942
-            b=a+np.linspace(-.061,.034,11)
-            r=d+.041*np.sin(42*b)+.027*cos(j)
-            edge=self.shape(b,r,.0)
-            edge[:,1]=.005
-            self.stroke('Wet edge',edge,.009+.021*np.sin(np.linspace(0.,pi,11)), 'a3d1b7',FALL,4,1)
-            if j%4 in (1,3):continue
-            for k in range(4):
-                q=a+.056*sin(k*.674)
-                p0=self.shape(q,d-.314*rng.uniform(.0,1.),.0)
-                p0[1]=.003
-                R=rng.uniform(.031,.114)
-                t=np.linspace(-pi*.981,pi*.901,9)[None,:]+.622*k
-                u=np.array([.001,.637,1.])[:,None]
-                m=p0+point(u*np.sin(t)*R,.002*abs(np.sin(t*3.))*u+.005*u*u,u*np.cos(t)*R)
-                self.mesh('Drift leaf',m,hue('417746','85af61',.17+.66*u+.11*np.cos(t)),LEAF,st=curve_uv(t,u))
     def falls(self):
         if not self.pool:return
         self.group='09 Veils of water'
         for j,a in enumerate(self.outlets):
             depth=[38.14,31.428,34.631,39.224][j]
-            width=[.321,.206,.243,.151][j]
+            width=[.338,.253,.278,.192][j]
             for k in range(self.n(5,1)):
                 rng=np.random.default_rng(581+j*17+k*3)
-                da=0. if k==0 else rng.uniform(-.028,.024)
-                w=width if k==0 else rng.uniform(.017,.081)
+                da=0. if k==0 else rng.uniform(-.017,.017)
+                w=width if k==0 else rng.uniform(.023,.062)
                 length=depth if k==0 else rng.uniform(.235,.921)*depth
-                t=np.linspace(.0,1.,self.n(36,14))[:,None]
+                t=np.linspace(.0,1.,self.n(44,14))[:,None]**1.5
                 u=np.linspace(-1.,1.,self.n(9,4) if k==0 else 3)[None,:]
-                first=9.521 if self.walk else 9.774
-                arc=1.-np.exp(-14.*t)
+                first=10.11
+                arc=1.-np.exp(-9.*t)
                 width0=w*(.91+.092*np.sin(t*44+k)+.127*np.cos(t*21+j)-t*.33)
-                radius=first+(11.691-first)*arc+.376*t+.023*k
+                radius=first+(11.583-first)*arc+.432*t+.023*k
+                width0*=1.+.72*(1.-soft(.01,.137,t))
                 width0*=1.-.984*soft(.863,1.,t)
                 q=a+da+u*(width0/radius)+.023*da*arc
                 p=self.shape(q,radius,.0)
-                p[:,:,1]=.003-length*t**3.728+.023*np.sin(27*t+4*u+j)*arc*(1.-soft(.861,1.,t))
+                p[:,:,1]=-.014+.026*soft(.013,.093,t)+.0027*k*arc-length*t**3.788
+                p[:,:,1]=p[:,:,1]+.008*np.sin(27*t+4*u+j)*arc*(1.-soft(.861,1.,t))
                 p+=arm(a)*((.04*np.sin(33.*t+8.17*u+1.23*j)*(1.-soft(.861,1.,t))+.151*t*np.cos(14*t+.14*k))*arc)[...,None]
                 c=hue('73aba1','d6efdf',.44+.23*np.sin(21*t+6*u+1.17*k)+.169*np.abs(u)+.11*np.cos(2*u-21*t))
-                self.mesh('Silver spill %02d'%j,p,c,FALL,st=curve_uv(u,t*length),weight=.46)
-            if self.far:continue
-            for i in range(17):
-                b=a+.032*sin(i*2.3999)
-                radius=10.379+.474*cos(6.7*i)
-                point0=self.shape(b,radius,.0)
-                point0[1]=.018+.016*sin(i*4.313)
-                r=.036+.043*sin(i*4.)**2
-                self.orb('Foam at outflow',point0,(r,.616*r,r*1.842),'b0dac3',FALL,
-                       7,4,frame=rot_y(a),power=.67,ruffle=.15)
+                self.mesh('Silver spill %02d'%j,p,c,FALL,st=curve_uv(u,t*depth),weight=.46)
     def paint(self):
         self.well()
         self.scaffold()
         self.fringe()
-        self.brim()
+        if self.pool:
+            self.moss()
+            self.fronds()
+            self.groundcover()
+            self.collector()
+            self.rosettes()
+        else:
+            self.brim()
         self.lights()
-        self.water()
         self.falls()
         if self.scale!=1:transform(data,scale=self.scale)
 def plant(name,low):

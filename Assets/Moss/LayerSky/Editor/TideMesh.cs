@@ -88,6 +88,40 @@ public static partial class LayerSkyBuild {
                 }
             }
         }
+        // Some of the water breaks away before it reaches the sea. A loose
+        // apron of torn sheets opens out at the foot, curves back into the
+        // main volume above, and leaves pockets of clear air in between.
+        RNG sprayEdge=new RNG(38531);
+        for(int i=0;i<37;i++){
+            float yaw=Tau*(i+Draw(sprayEdge,.05f,.9f))/37;
+            float span=Draw(sprayEdge,1.53f,4.74f);
+            float strength=Draw(sprayEdge,.39f,1f);
+            float seed=Draw(sprayEdge,.003f,.994f);
+            float high=Draw(sprayEdge,74,210),low=Draw(sprayEdge,-20,-13);
+            float bend=Draw(sprayEdge,-.29f,.21f);
+            int start=foam.Count;
+            const int rows=43,cols=5;
+            for(int j=0;j<=rows;j++){
+                float v=j/(float)rows,h=Lerp(low,high,.67f*v+.33f*v*v);
+                float close=Exp(-.034f*Max(0,h+5));
+                float head=SmoothStep(0,1,(h-21)/184f);
+                float fan=.31f+.7f*close+.51f*strength;
+                for(int k=0;k<cols;k++){
+                    float a=(k-2)*.5f;
+                    float theta=yaw+bend*close+a*span*fan/19f;
+                    float shift=.973f*Sin(9.32f*seed+.061f*h)+.44f*Cos(.241f*h+a*.84f);
+                    float r=12.1f+5.81f*head+2.46f*Sin(3*theta+.183f)+(.44f+2.28f*strength)*
+                          (1.23f+1.61f*close)+(1-v)*3.32f*(1-a*a)+shift;
+                    var p=Pole(theta,h,r);
+                    p.z+=3.98f*head;p.x+=head*7.4f;
+                    foam.Vertex(p,new Vector4(a,v,h,-2-seed));
+                    if(j>0&&k>0){
+                        int last=start+j*cols+k;
+                        foam.Quad(last-cols-1,last-cols,last,last-1);
+                    }
+                }
+            }
+        }
         RNG rng=new RNG(7421403);
         // Water globules close to the lip, larger vapour plumes over the
         // central impact, plus horizontal eddies blown off the collapsed rim.
@@ -127,6 +161,10 @@ public static partial class LayerSkyBuild {
                          launch*Draw(spray,.84f,1.06f),5+Draw(spray,.003f,.993f));
             }
         }
+    }
+    public static void BakeNarrows(){
+        Tides();
+        UnityEditor.AssetDatabase.SaveAssets();
     }
     // Allow a shoreline review without regenerating the world's sky library.
     public static void Surf(){

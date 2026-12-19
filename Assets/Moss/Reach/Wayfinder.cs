@@ -21,7 +21,7 @@ public sealed partial class FieldBook {
         Stamp(0,0,0,95,198,60);
         GUI.color=old;
     }
-    public void Guide(float s,float angle,bool landed,float veil,float card,bool hidden){
+    public void Guide(float s,float angle,bool landed,float veil,float card,bool hidden,float depth){
         if(disposed||Screen.width<64||Screen.height<64)return;
         var old=GUI.color;var matrix=GUI.matrix;
         try{
@@ -46,10 +46,14 @@ public sealed partial class FieldBook {
                 Margin();
             }
             if(opacity<=0)return;
+            // The left corner belongs to the party. Keep the atlas dial
+            // and depth legend together on the opposite side.
+            left=Round(Screen.width-333*k);
+            if(Screen.width/k<755)top=Round(230*k);
             GUI.color=new Color(1,1,1,opacity);
             Stamp(44,0,0,0,268,81);
             Art(label,90,9,Min(.84f,198f/wide));
-            Number(RoundToInt(Descent.Depth(s)),137,45,.8f);
+            Number(RoundToInt(depth),137,45,.8f);
             Stamp(0,-5,277,1,90,90);
             if(landed)Stamp(22,26,304,111,46,28);
             else{

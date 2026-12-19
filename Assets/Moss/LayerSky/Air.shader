@@ -1,6 +1,7 @@
 Shader "Moss/LayerSky/Air" {
 Properties {
     [HideInInspector] _SkyState ("Weather",Vector)=(0,1,0,0)
+    [HideInInspector] _PoolMist ("Mist over the cups",Float)=0
     [NoScaleOffset] _CloudVein ("Convection", 3D) = "white" {}
     [NoScaleOffset] _SilkField ("Flow", 2D) = "gray" {}
 }
@@ -62,6 +63,31 @@ SubShader {
         float boost=lerp(.632,1.331,cirrus.r);
         return col*lerp(1.,tint*boost,.67*openness)+w*tint*cirrus.r*openness;
     }
+    // Shallow drifting layers above the cups. Integrate up to the actual
+    // surface, including the first few metres between camera and party.
+    // No cutouts around paths, billboards or camera-facing noise.
+    float cupHaze(float3 eye,float3 v,float distanceWS,float time){
+        float tau=0.;
+        float edge=1.25, width=2.45;
+        float3 breeze=float3(-.59,.036,.384)*time;
+        [loop] for(int n=0;n<10;n++){
+            if(edge>=distanceWS)break;
+            float span=min(distanceWS-edge,width);
+            float3 x=eye+v*(edge+.5*span)+breeze;
+            float4 billow=fluidAt(x*float3(.012,.028,.012),.49);
+            float3 curl=x+float3(2.4,2.,1.93)*(billow.gbr-.5);
+            float4 wisp=fluidAt(curl*float3(.031,.086,.025)+breeze*.012,1.06);
+            float body=smoothstep(.24,.77,billow.r*.79+.36*billow.b);
+            float strand=smoothstep(.395,.735,wisp.g*.72+wisp.r*.38+.24*(billow.b-.5));
+            // A minimum diffuse vapour floor remains between fine streamers.
+            float density=.0075+.006*body+(.007+.030*body)*strand;
+            float proximity=smoothstep(1.,6.,edge+.5*span);
+            tau+=span*density*(.37+.63*proximity)*(1.-smoothstep(26.,58.,edge+.5*span));
+            edge+=width;
+            width*=1.181;
+        }
+        return 1.-exp2(-tau*_PoolMist*(1.+.22*_DayCycle.z));
+    }
     // Integrate to a world-space scene hit. The sample cells keep their support
     // if a moving silhouette enters the ray. Only the last interval shortens.
     half4 airFragment(AirView i):SV_Target{
@@ -72,7 +98,7 @@ SubShader {
         #endif
         float depth=LinearEyeDepth(z,_ZBufferParams);
         float open=_SkyState.y;
-        if(depth<2.1||open<.0001)return 0;
+        if(depth<1.||open<.0001)return 0;
         float3 p=GetCameraPositionWS();
         float3 delta=ComputeWorldSpacePosition(uv,z,UNITY_MATRIX_I_VP)-p;
         float range=max(.001,length(delta));
@@ -84,10 +110,13 @@ SubShader {
         float beam=saturate(dot(v,sun));
         float lightShaft=.131+.282*pow(beam,4.)+.58*pow(beam,28.);
         float bright=1.-c.z*.469-c.w*.42;
-        float3 air=layerAirHue(c);
+        float3 air=mistColour(layerAirHue(c));
         float3 soft=air*lerp(float3(.716,.821,.91),float3(1.119,1.162,1.15),smoothstep(-.4,.48,v.y));
         float3 upper=lerp(float3(.783,.853,.721),float3(.283,.312,.447),c.z);
         float3 glint=lerp(float3(1.154,1.068,.792),float3(.527,.753,.965),c.z);
+        upper=mistColour(upper);
+        glint*=sunColour();
+        glint+=float3(.056,.117,.164)*_DayCycle.x;
         float3 rgb=0;
         float haze=1.;
         float rayStart=3.6;
@@ -116,6 +145,7 @@ SubShader {
             float height=1.-smoothstep(-3000.,-2840.,q.y);
             float groundFog=height*exp2(-.0132*abs(q.y+3021.))*d;
             mass+=.00674*groundFog*edge;
+            mass*=1.+_DayCycle.z*(.28+.73*deck)-.15*_DayCycle.x;
             float atten=exp2(-span*coverage*mass);
             float albedo=saturate(.092+.423*cloud.g+.411*light+.172*centre);
             float3 cell=lerp(soft,upper,albedo*(.246+.504*bright)*(.37+.55*d));
@@ -128,7 +158,10 @@ SubShader {
             span*=1.335;
         }
         if(sky>.0001){
-            float3 veiled=rgb+daylight(p,v,c,time)*haze;
+            float3 dome=mistColour(daylight(p,v,c,time));
+            float collar=exp2(-dot(p.xz+v.xz*140.,p.xz+v.xz*140.)*.000028);
+            dome+=_DayCycle.y*float3(.51,.19,.031)*collar*saturate(.48+.52*v.y);
+            float3 veiled=rgb+dome*haze;
             // Shouldering is applied to the sky only. Premultiplied haze on
             // scenery must retain its correct opacity and lighting response.
             float peak=max(veiled.r,max(veiled.g,veiled.b));
@@ -136,6 +169,13 @@ SubShader {
             float mapped=min(peak,.445)+roll/(1.+roll*1.875);
             rgb=lerp(rgb,veiled*(mapped/max(peak,.0001)),sky);
             haze*=1.-sky;
+        }
+        if(_PoolMist>.001){
+            float veil=cupHaze(p,v,range,time);
+            float3 pearl=mistColour(float3(.412,.639,.604));
+            float3 mist=lerp(air,pearl,.51)+glint*(.034+.103*beam*beam);
+            rgb=lerp(rgb,mist,veil);
+            haze*=1.-veil;
         }
         return half4(max(0.,rgb)*open,(1.-haze)*open);
     }

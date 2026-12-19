@@ -31,6 +31,21 @@ public static partial class LayerReview {
     // Terrain edits change seeded pillar locations. Refresh only their bindings,
     // keeping the approved meshes, pigment, and canopy library intact.
     public static void Seat(){
+        RefreshBanks();
+        Check();
+    }
+    // World-space meshes and contact patches must agree with the current
+    // route before looking at the first frame. Rebuild them in one session.
+    public static void RebuildRoute(){
+        if(!Application.isBatchMode)throw new InvalidOperationException("Offscreen only");
+        BrookField.Load();
+        LayerSkyBuild.DeadCrystal();
+        LayersFloraBuild.RefreshForest();
+        CarveBanks();
+        RefreshBanks();
+        Check();
+    }
+    static void RefreshBanks(){
         if(!Application.isBatchMode)throw new InvalidOperationException("Offscreen only");
         var banks=UnityEditor.AssetDatabase.LoadAssetAtPath<FourthPlants>("Assets/Resources/LayersFlora/Meadow.asset");
         Need(banks&&banks.rimePaint,"Unprepared ice library");
@@ -49,7 +64,6 @@ public static partial class LayerReview {
         UnityEditor.EditorUtility.SetDirty(banks);
         UnityEditor.AssetDatabase.SaveAssetIfDirty(banks);
         Debug.Log($"TRAVERSE bank contacts refreshed {seats.Length}");
-        Check();
     }
     public static void Native(){ WalkSurvey.Run(); Check(); }
     public static void Check(){

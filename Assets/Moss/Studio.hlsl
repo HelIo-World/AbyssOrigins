@@ -54,7 +54,7 @@ float3 nearestWalker(float3 p){
     if(_WalkerA.w>.5){
         float3 a=p-_WalkerA.xyz,b=p-_WalkerB.xyz;
         if(dot(a,a)<dot(d,d))d=a;
-        if(dot(b,b)<dot(d,d))d=b;
+        if(_WalkerB.w>.5&&dot(b,b)<dot(d,d))d=b;
     }
     return d;
 }
@@ -74,7 +74,7 @@ float shadeFoot(float3 p){
     float shadow=soleShade(p,_TravelerFoot.xyz,_TravelerRight.xz,_PadL,_PadR);
     if(_WalkerA.w>.5){
         shadow=min(shadow,soleShade(p,_WalkerA.xyz,_RightA.xz,_PadAL,_PadAR));
-        shadow=min(shadow,soleShade(p,_WalkerB.xyz,_RightB.xz,_PadBL,_PadBR));
+        if(_WalkerB.w>.5)shadow=min(shadow,soleShade(p,_WalkerB.xyz,_RightB.xz,_PadBL,_PadBR));
     }
     return shadow;
 }
@@ -82,15 +82,17 @@ float shadeFoot(float3 p){
 // animation as the camera. Only the clip-space position is mirrored.
 float _ReverseBrook;
 float4 _Pond;
-float brookPlane(float3 p){return p.y-.00713*p.z;}
+float4 _CupSheet;
+float brookPlane(float3 p){return _ReverseBrook>1.5?p.y-_CupSheet.x:p.y-.00713*p.z;}
+float3 brookAxis(){return _ReverseBrook>1.5?float3(0.,1.,0.):float3(0.,.999949,-.00712964);}
 float3 gladeView(float3 p){
     if(_ReverseBrook<.5)return GetWorldSpaceNormalizeViewDir(p);
     float3 eye=GetCameraPositionWS();
-    return SafeNormalize(eye-2.*brookPlane(eye)*float3(0.,.999949,-.00712964)-p);
+    return SafeNormalize(eye-2.*brookPlane(eye)*brookAxis()-p);
 }
 float4 meadowClip(float3 p){
-    float3 reflected=p-2.*brookPlane(p)*float3(0.,.999949,-.00712964);
-    return TransformWorldToHClip(lerp(p,reflected,_ReverseBrook));
+    float3 reflected=p-2.*brookPlane(p)*brookAxis();
+    return TransformWorldToHClip(lerp(p,reflected,saturate(_ReverseBrook)));
 }
 void waterLimit(float3 p){
     if(_ReverseBrook>.5)clip(brookPlane(p)+.013);
@@ -143,10 +145,18 @@ Screen skin(Source a){
     return o;
 }
 half4 flatNormal(Screen i):SV_Target{
+    #if defined(WEAR_CLOTH)
+    recallWave(i.coord);
+    #endif
     float3 N=SafeNormalize(i.norm);
     return half4(N,0);
 }
-half onlyDepth(Screen i):SV_Target{return i.pos.z;}
+half onlyDepth(Screen i):SV_Target{
+    #if defined(WEAR_CLOTH)
+    recallWave(i.coord);
+    #endif
+    return i.pos.z;
+}
 float3 _LightDirection;
 float4 forShadow(Source a):SV_POSITION{
     #if defined(WEAR_CLOTH)

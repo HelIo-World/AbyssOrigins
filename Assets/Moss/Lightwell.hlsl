@@ -1,5 +1,6 @@
 #ifndef MOSS_LIGHTWELL
 #define MOSS_LIGHTWELL
+#include "DayCycle.hlsl"
 Texture2D<float4> _Gouache;
 SamplerState sampler_Gouache;
 Texture2D<float> _SkyOccluders;

@@ -81,8 +81,8 @@ def scroll(s,p,a,h,r,lean,curl,seed,dark=False,small=False):
     x=radius[:,None]*perimeter*(1.074 if s.far else 1.)
     K=w*signed(np.cos(A),.726)[...,None]*(1.38*x)[...,None]+S[:,None]*signed(np.sin(A),.771)[...,None]*x[...,None]
     surface=pts[:,None]+K
-    bottom='103836' if dark else '1a4234'
-    top='559476' if dark else '9bc354'
+    bottom='1d3636' if dark else '424a2f'
+    top='639d71' if dark else '93b94e'
     C=hue(bottom,top,.109+.687*t[:,None]+.123*np.cos(4.*A)+.153*np.cos(A*2.))
     C=hue(C,'c4d473',soft(.874,1.,t)[:,None]*.239)
     # Long fibres, measured on the same surface as the pigment map.
@@ -91,15 +91,9 @@ def scroll(s,p,a,h,r,lean,curl,seed,dark=False,small=False):
     from Foliage import pinnae
     pinnae(s,pts,radius,len(side0),w,seed,bottom,top,small)
     s.orb('Spiral bud',pts[-1],(radius[-1]*1.207,)*3,top,LEAF,s.n(8,5),s.n(5,3))
-    if s.far:
-        if not small:
-            # Keep the four long blades responsible for the branching silhouette.
-            for k in range(4):
-                q=mix(pts[(k+2)*7//9],pts[(k+2)*7//9+1],((k+2)*7%9)/9.)
-                b=a+1.537*(-1)**k
-                s.blade('Fringed blade',q,q+arm(b)*.432+UP*.21,.122,side(b),
-                    bottom,top,bend=.294*UP,roll=.38,reach=.69,steps=5,cols=3,phase=b,weight=.52)
-        return
+    from Osmunda import buds
+    buds(s,pts,len(side0),radius,w,seed,not small)
+    if s.far:return
     for sign in (-1,1):
         i=np.argmax((K@w)*sign,axis=1)
         c=surface[np.arange(len(pts)),i]
@@ -108,12 +102,6 @@ def scroll(s,p,a,h,r,lean,curl,seed,dark=False,small=False):
     for i in range(12,len(pts)-7,4):
         q0=pts[i]+radius[i]*S[i]*.919
         s.orb('Sorus',q0,(.013,.016,.011),'b4ab52',MOSS,6,4)
-    for k in range(4):
-        i=2+k
-        b=a+1.537*(-1)**k
-        q=pts[i]
-        s.blade('Fringed blade',q,q+arm(b)*.432+UP*.21,.122,side(b),
-                bottom,top,bend=.294*UP,roll=.38,reach=.69,steps=9,cols=5,phase=b,weight=.52)
 
 def coil(s):
     s.group='71 Rolled ladder fern'
@@ -122,16 +110,9 @@ def coil(s):
           (.11,.11,.138,2.171,.413,.18,1.641),(-.219,-.016,-.651,1.631,.223,.376,1.218)]
     for j,(x,z,a,h,r,run,turns) in enumerate(stems):
         scroll(s,v(x,-.053,z),a,h,r,run,turns,.913+j*1.343,dark=(j>2),small=(j>3))
-    s.group='72 Drooping rosette'
-    for j in range(8):
-        a=2.399*j+.48
-        span=1.133+.34*sin(a*1.17)
-        fernblade(s,arm(a)*.064-.119*UP,a,span,.693+.263*cos(13.11*j),.242+.087*cos(a*3),1.918*j,match=True)
-    if not s.far:
-        for k in range(5):
-            a=k*2.399
-            q=arm(a)*.211
-            spray(s,q,.423+.113*sin(k),a,reach=1.27,tip=.151,scale=.159)
+    from Osmunda import feather
+    feather(s,True)
+
 def hood(s,p,h,r,seed,turn,lean,large=True):
     """A honey-brown mantle beneath a gelatinous hood. The lobes follow
     their own grooves, interrupted in the front by a single broad aperture."""

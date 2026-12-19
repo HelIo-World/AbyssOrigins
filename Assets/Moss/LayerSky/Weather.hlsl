@@ -8,6 +8,7 @@ TEXTURE2D(_SilkField); SAMPLER(sampler_SilkField);
 CBUFFER_START(UnityPerMaterial)
 // x simulation time, y outdoor visibility, z local cup humidity, w garden.
 float4 _SkyState;
+float _PoolMist;
 CBUFFER_END
 float4 fluidAt(float3 uv,float level){
     return SAMPLE_TEXTURE3D_LOD(_CloudVein,sampler_CloudVein,uv,level);

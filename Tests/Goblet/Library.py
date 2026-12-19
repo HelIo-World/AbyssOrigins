@@ -56,7 +56,11 @@ def main():
     p.add_argument('--prefabs',action='store_true')
     p.add_argument('--strict',action='store_true')
     opts=p.parse_args()
-    require(len(NAMES)==len(set(NAMES))==25,'name list')
+    expected=set("""Basin Shallow Fan Bud Hideout Crystal Spiral Crooked Chute Tide
+        Fortitude Fern Glow Marker Resting Elder Vault Coil Spore Slate Lichen Spring
+        Wave Fossil Support Dewbell Emberpod Saltstar Nightspray Mistwing Cinderwing""".split())
+    require(len(NAMES)==len(expected) and set(NAMES)==expected,
+            f'landmark list: missing {expected-set(NAMES)}, unexpected {set(NAMES)-expected}')
     summary={};offset=0;near=far=0;collapsed=0
     for name in NAMES:
         source=MODELS/(name+'.blend')

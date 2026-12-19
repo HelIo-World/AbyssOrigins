@@ -86,7 +86,7 @@ SubShader{
     float3 shaft=lerp(float3(.191,.564,.631),float3(.611,.729,.546),smoothstep(0.,1.,i.extent.w-.34));
     float3 beam=shaft*(1.-exp2(-thickness*(.076*l+.023*h)));
     float3 ring=float3(.682,.873,.662)*caustic;
-    return half4((beam+ring)*i.extent.w*fade,0.);
+    return half4((beam+ring)*sunColour()*i.extent.w*fade,0.);
  }
  ENDHLSL
  Pass{

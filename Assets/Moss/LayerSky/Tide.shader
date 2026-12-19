@@ -14,6 +14,35 @@ SubShader {
     float4 uv:TEXCOORD1;
     float2 local:TEXCOORD2;
 };
+int _NarrowsCount;
+float4 _NarrowsHeads[8],_NarrowsFins[8];
+float3 wakeAt(float3 p,float pixel,float chop,float3 sea){
+    float froth=0.,shade=0.;
+    [loop]for(int k=0;k<_NarrowsCount;k++){
+        float4 head=_NarrowsHeads[k];
+        float2 offset=(p.xz-head.xy)*head.z;
+        [branch]if(dot(offset,offset)<8.41){
+            float4 fin=_NarrowsFins[k];
+            float pressure=head.w*(1.-smoothstep(.134,.386,abs(p.y-fin.w)*head.z));
+            float front=dot(offset,fin.xy);
+            float width=dot(offset,float2(fin.y,-fin.x));
+            float along=.62-front;
+            float bend=sin(fin.z+2.2*along)*.103*smoothstep(.71,1.57,along);
+            float x=abs(width+bend);
+            float reach=smoothstep(.02,.39,along)*(1.-smoothstep(.58,3.23,along));
+            float foam=.31*sqrt(max(0.,along))+.197*along+.106*chop;
+            float stroke=max(.031,.613*pixel*head.z);
+            float v=x-foam;
+            float arc=1.-smoothstep(.004,.028+stroke,abs(v));
+            float second=1.-smoothstep(.004,.047+stroke,abs(v+.213));
+            float bubble=saturate(.53+.31*sin(12.*along+1.91*fin.z)+.53*chop);
+            froth+=reach*pressure*(.38*arc+.237*second*bubble+.103*exp2(-18.*v*v))*(.419+.58*bubble);
+            shade+=pressure*exp2(-3.5*front*front-9.7*width*width);
+        }
+    }
+    sea*=1.-.58*saturate(shade);
+    return sea+float3(.617,.854,1.)*saturate(froth);
+}
 float swell(float2 x,float t) {
     return .081*sin(dot(x,float2(.156,.043))+t*.691)
           +.029*cos(dot(x,float2(-.28,.095))-.417*t)
@@ -127,7 +156,24 @@ half4 paint(View i):SV_Target {
     body*=1.-.145*wall*(1.-chute);
     body+=wrap*float3(.039,.067,.11)*(.27*folds+.446*fray+.409*rip);
     body+=ledge*(.041+.11*folds)*float3(.53,.62,.84)*(.261+.863*band.a);
+    // Broken silver crests curl over the lip. The thin horizontal lines in
+    // the slow water are drawn out in the vertical sheet.
+    float rib=i.uv.x*39.+.111*band.g+.043*lace.a;
+    float4 silk=silkAt(float2(rib,arc*.107+time*.953)+.07*jet.gb);
+    float hollows=abs(.587*lace.g+.287*silk.g+.126*foam.r-.494);
+    float cell=1.-smoothstep(.013,.047+.32*min(.18,fwidth(hollows)),hollows);
+    float trough=jet.g*.37+lace.r*.19+.264*foam.r+.26*band.a;
+    float rimWash=1.-smoothstep(.291,3.36,abs(i.uv.z+.21+(jet.r-.49)*2.18));
+    float thin=smoothstep(.482,.683,trough+.087*silk.r);
+    float drift=wrap*thin*(.331+.669*cell)*(.53+.49*fray);
+    body+=float3(.146,.234,.291)*drift*(.59+.72*rimWash);
+    body+=float3(.19,.247,.293)*rimWash*thin*(.218+.31*cell+.283*chute);
+    body+=float3(.084,.158,.209)*wall*chute*(.39+.33*fray)*silk.g;
     body+=smoothstep(8.,28.,drop)*float3(.037,.061,.115);
+    float pixel=min(.143,length(fwidth(p.xz))*.436);
+    [branch]if(_NarrowsCount>0&&drop<.48&&radius<83.){
+        body=wakeAt(p,pixel,silk.g-.487,body);
+    }
     float range=distance(GetCameraPositionWS(),p);
     float open=1.-smoothstep(310.,503.,range);
     float3 fogged=skyLocal(body,p,.118+.063*(1.-wall));

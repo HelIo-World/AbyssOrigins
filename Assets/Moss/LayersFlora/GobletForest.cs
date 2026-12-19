@@ -5,7 +5,7 @@ using static UnityEngine.Mathf;
 
 // Linked crowns and the separately authored trunk bands meet in world space.
 // Draw only the active vertical slice. No per-frame service objects or meshes.
-public sealed class GobletForest : IDisposable
+public sealed partial class GobletForest : IDisposable
 {
     public const int TriangleLimit=470000;
     const float Range=391,Range2=Range*Range;

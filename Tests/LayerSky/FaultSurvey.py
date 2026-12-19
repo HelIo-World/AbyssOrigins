@@ -29,7 +29,7 @@ def load():
             assert np.all(np.abs(np.linalg.norm(p[:,3:6],axis=1)-1)<.005)
             assert triangles.min()>=0 and triangles.max()<size
             library.append((p,triangles))
-    assert len(library)==46 and len(strip)==36865
+    assert len(library)==46 and len(strip)==int(strip[-1,0]*2)+1 and np.all(np.diff(strip[:,0])==.5)
     assert np.min(mapData[:,:,0]-mapData[:,:,1])>8.5
     for p,f in library:
         assert (p[:221]==library[0][0]).all() and (f[:384]==library[0][1]).all()
@@ -211,7 +211,7 @@ def road():
     gap=np.min(gaps,axis=0)
     print('All platforms, backing',round(bank.min(),2),'minimum radial allowance',round(gap.min(),2))
     key={}
-    for label,at,span in [('Hut',1664,65),('Acid',4032,31),('Field',7680,80),('Steam',15296,36),('Sea',18422,10)]:
+    for label,at,span in [('Hut',1664,65),('Acid',3136,31),('Field',5632,80),('Steam',9600,36),('Sea',s[-1]-10,10)]:
         k=abs(s-at)<=span
         key[label]=dict(bank=float(bank[k].min()),gap=float(gap[k].min()))
         print(label,'backing %.2f'%key[label]['bank'],'guard %.2f'%key[label]['gap'])

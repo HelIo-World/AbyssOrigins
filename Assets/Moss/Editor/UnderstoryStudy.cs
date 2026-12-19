@@ -56,7 +56,7 @@ public static partial class LayerReview {
                 clock.time=4.25f;
                 Land(g,id,2);
                 for(int n=0;n<52;n++)g.Drive(default,false,default,0,1f/60);
-                float s=id==25?18248:Descent.Length-16;
+                float s=id==25?Descent.SeaLip:Descent.Length-16;
                 var f=Descent.Cross(s);
                 Vector3 bank=Descent.Surface(s,-f.l);
                 Vector3 O(float a,float b,float h)=>bank+Descent.Along(s)*a+Descent.Out(s)*b+Vector3.up*h;

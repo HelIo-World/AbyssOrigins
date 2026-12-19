@@ -66,8 +66,8 @@ public sealed class FrostLayout {
         using var w=new BinaryWriter(stream);
         var b=new FrostLayout(table,w,observer);
         w.Write(0x53454349); // ICES, grouped by terrain sector
-        for(int n=203;n<567;n++){
-            if(n>223&&n<309)continue;
+        for(int n=ColdStart/Step;n*Step<ShoreStart;n++){
+            if(n*Step>=ColdEnd&&(n+1)*Step<=ForestStart)continue;
             w.Write((ushort)n);
             long len=stream.Position;
             w.Write((ushort)0);
@@ -89,9 +89,9 @@ public sealed class FrostLayout {
     static float Density(float s,int area){
         if(area<0)return 0;
         // Exposed ridges alternate with wind shadows below the stone forest.
-        float h=area==0?Near(s,Blue,42,97):area==1?Near(s,Bones,67,151):Near(s,16896,73,296);
+        float h=area==0?Near(s,Blue,42,97):area==1?Near(s,Bones,67,151):Near(s,FrostRib,73,296);
         float shelter=Noise(s*.0331f,area+.126f);
-        float baseRate=area==0?.881f:area==1?.695f:.323f+.25f*Fade(13700,16100,s);
+        float baseRate=area==0?.881f:area==1?.695f:.323f+.25f*Fade(Curtain-68,FrostRib-382,s);
         if(area==2)baseRate*=1-Near(s,Jets,62,226);
         return Max(h,Clamp01(baseRate+shelter*.5f));
     }
@@ -114,7 +114,8 @@ public sealed class FrostLayout {
     void Place(int n){
         float start=n*Step;
         recent.Clear();radii.Clear();
-        seed=n*6323+11;
+        int pattern=ArtCell(n);
+        seed=pattern*6323+11;
         foreach(var item in Lot(n).plants){
             if(!sockets.TryGetValue(item.name,out var options))continue;
             float s=At(item.p.x,item.p.z,start+16);
@@ -150,7 +151,7 @@ public sealed class FrostLayout {
                 trace?.Invoke(item,pose,index-1);
             }
         }
-        seed=n*2231+19;
+        seed=pattern*2231+19;
         for(float d=Range(1.18f,3.07f);d<30.7f;){
             float s=start+d;
             int a=Area(s);
@@ -166,7 +167,7 @@ public sealed class FrostLayout {
             }
             d+=Range(.883f,4.771f);
         }
-        seed=n*6241+947;
+        seed=pattern*6241+947;
         for(int j=0;j<37;j++){
             float s=start+Range(.61f,31.39f);
             int a=Area(s);

@@ -69,6 +69,8 @@ public sealed class Skyfield : MonoBehaviour{
         s.SetVector("_VeilSize",volume);s.SetVector("_AirParams",new Vector4(haze*spectrum.strength,light,splash,0));
         s.SetVector("_SkyFacts",new Vector4(gather?gain:0,contact?1:0,patterns?1:0,1));
         s.SetVector("_Relight",LightMix());
+        s.SetVector("_DayCycle",Shader.GetGlobalVector("_DayCycle"));
+        s.SetVector("_ShaftDrift",Shader.GetGlobalVector("_ShaftDrift"));
         s.SetFloat("_MossTime",Shader.GetGlobalFloat("_MossTime"));
         s.SetTexture(0,"_Cumulative",grid);
         s.SetTexture(0,"_SkyVisibility",visibility);

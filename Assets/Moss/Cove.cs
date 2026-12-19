@@ -8,7 +8,11 @@ public static class Cove {
         if(!camera||camera.orthographic||!coverage)return 1f;
         var t=camera.transform;
         Vector3 eye=t.position-origin,z=t.forward,x=t.right,y=t.up;
-        if(Mathf.Max(Mathf.Abs(eye.x),Mathf.Abs(eye.z))>24||eye.y<.27f)return 1f;
+        // The field camera can see the little headwater from well past
+        // the last surveyed bank. Estimate its projected size there too.
+        // Close to the surface a thin sheet can still fill the whole image.
+        float radius=Mathf.Max(Mathf.Abs(eye.x),Mathf.Abs(eye.z));
+        if(radius<=24&&eye.y<.27f)return 1f;
         var a=coverage.GetData<float>();
         const int detail=256*256,water=detail+513*513;
         if(a.Length<water+4)return 1f;
@@ -26,8 +30,11 @@ public static class Cove {
             // patch of ground can reject a sample of the water footprint.
             bool blocked=false;
             Vector3 step=delta*(.311f/Mathf.Max(.25f,Mathf.Abs(delta.x)+Mathf.Abs(delta.z)));
-            Vector3 p=eye+step;
-            for(int j=1;j<=105&&Vector3.Dot(b-p,delta)>0;j++,p+=step){
+            // Start at the pool when the viewer is outside the surveyed
+            // square. Unknown terrain is never considered an occluder.
+            bool inbound=radius<=24;
+            Vector3 p=inbound?eye+step:b-step;
+            for(int j=1;j<=105&&(inbound?Vector3.Dot(b-p,delta):Vector3.Dot(p-eye,delta))>0;j++,p+=inbound?step:-step){
                 int ix=(int)(p.x*4+128),iz=(int)(p.z*4+128);
                 if((uint)ix>255u||(uint)iz>255u)break;
                 int fx=(int)(p.x*8+256.5f),fz=(int)(p.z*8+256.5f);
@@ -44,4 +51,3 @@ public static class Cove {
         return Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(.0042f,.0105f,fraction));
     }
 }
-

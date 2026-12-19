@@ -72,11 +72,12 @@ struct Shape {B p,indices;UINT count=0;};
 struct Batch {B buf;View view;Target writable;};
 struct Plan {unsigned count;float close,mid,end;const char* name;};
 const Plan plans[]={
-    {4,2.67f,7.23f,21.6f,"Fescue"},{4,2.09f,6.73f,75.4f,"Ivory"},
-    {2,3.14f,6.73f,15.8f,"Shield"},{1,5.2f,9.5f,22.5f,"Plume"},
+    {4,2.67f,7.23f,21.6f,"Windgrass"},{4,2.09f,6.73f,75.4f,"Ivory"},
+    {2,3.14f,6.73f,15.8f,"Groundleaf"},{1,5.2f,9.5f,22.5f,"Plume"},
     {1,3.2f,7.61f,14.f,"Husk"},{1,3.6f,7.77f,19.2f,"Ouba"},
     {1,5.65f,13.f,27.7f,"Fern"},{1,5.01f,11.f,26.f,"Glow"},
-    {1,4.4f,8.5f,21.5f,"Calm"}};
+    {1,4.4f,8.5f,21.5f,"Calm"},{2,2.55f,4.9f,10.9f,"Sorrel"},
+    {1,3.7f,7.4f,17.5f,"GoldenAwn"}};
 struct Seeds {
     V planes[6],eye,feet,stops;
     int start,family;float hour;int changes;
@@ -116,7 +117,7 @@ class Lens {
     PS paint,earth;
     CS sparse,dense,scatter;
     B view,seed,command,stats,records;
-    Shape ground,plants[9][3];
+    Shape ground,plants[11][3];
     Batch output[3];
     static constexpr unsigned limit=117000;
     B buffer(UINT size,UINT bind,const void* data=nullptr,UINT stride=0,UINT opt=0){
@@ -224,7 +225,7 @@ class Lens {
         wp.Buffer.NumElements=count;
         check(device->CreateUnorderedAccessView(target.buf.Get(),&wp,&target.writable));
         vector<V> pack;
-        for(unsigned i=count;i-->0;){auto q=points[i];q.w=float(i);pack.push_back(q);}
+        for(unsigned i=count;i-->0;){auto q=points[i];q.w=float(i)+q.w*.5f;pack.push_back(q);}
         auto patches=table(count,pack.data());
         gpu->CSSetShaderResources(0,1,patches.view.GetAddressOf());
         gpu->CSSetUnorderedAccessViews(0,1,target.writable.GetAddressOf(),nullptr);
@@ -246,8 +247,8 @@ class Lens {
         return target;
     }
     void shapes(){
-        for(int id=0;id<9;id++)for(int tier=0;tier<3;tier++){
-            string source=id==0||id==8?"Models/":id==6||id==7?"Goblet/Mesh/":"LayersFlora/Mesh/";
+        for(int id=0;id<11;id++)for(int tier=0;tier<3;tier++){
+            string source=id==8?"Models/":id==6||id==7?"Goblet/Mesh/":"LayersFlora/Mesh/";
             string n=(id==6||id==7)?(tier==0?"":"Far"):to_string(tier);
             auto data=blob("../../Assets/Moss/"+source+plans[id].name+n+".meshbin");
             auto header=reinterpret_cast<uint32_t*>(data.data());
@@ -346,8 +347,18 @@ class Lens {
         for(unsigned n=0;n<count;n++){
             auto a=sprouts[n];
             require(isfinite(a.root.w)&&a.root.w>0&&a.root.w<2,"bad size");
-            require(isfinite(a.pose.z)&&a.pose.z>=0&&a.pose.z<1.000001f,"bad spin");
-            require(isfinite(a.pose.w)&&int(a.pose.w)==site,"incorrect site");
+            // Match Bract.hlsl: turn in the fractional lane, width in the
+            // integer lane, and two signed LOD coverage tags above site.
+            float width=floorf(a.pose.z),spin=a.pose.z-width;
+            // Four overlapping removal bands in canopyWidth compensate
+            // different fractions of the remaining distant flower field.
+            float spread=id==1?sqrtf(3.12f*3.14f*1.66f*1.62f):id==0?sqrtf(1.79f):1.f;
+            require(isfinite(spin)&&spin>=0&&spin<1&&width>=8&&width<=ceilf(spread*512.f)+1,
+                    "bad width or spin");
+            int pair=int(a.pose.w)/16;
+            require(isfinite(a.pose.w)&&pair>=0&&pair<=255&&pair!=128&&
+                (level>0||pair<128)&&(level<2||!pair||pair>128),"incorrect pair");
+            require(int(a.pose.w)-pair*16==site,"incorrect site");
             require(isfinite(a.pose.x)&&isfinite(a.pose.y)&&a.pose.x*a.pose.x+a.pose.y*a.pose.y<1,"normal");
             if(id!=8)require(abs(a.root.y+.006f-land(a.root.x,a.root.z,full))<.046f,"root floating");
         }
@@ -435,7 +446,7 @@ public:
             for(int v=0;v<=n;v++)for(int u=0;u<=n;u++){
                 float px=x*4.f+u*4.f/n,pz=y*4.f+v*4.f/n;
                 float fert=full?1.f:clamp((abs(px-1.03f*sinf(.347f*pz))-.113f)*2.73f,.032f,1.f);
-                points.emplace_back(land(px,pz,full),fert,float(site),0.f);
+                points.emplace_back(land(px,pz,full),fert,float(site),(site==2 || site==8)?1.f:0.f);
             }
         }
         auto plots=table(unsigned(cells.size()),cells.data());
@@ -445,7 +456,7 @@ public:
         Seeds kernel{};
         auto f=setup(site,eye,target,fov,kernel,full);
         unsigned total=0,triangles=0,flowers=0;
-        for(int id=0;id<9;id++){
+        for(int id=0;id<11;id++){
             auto band=plans[id];
             kernel.stops={band.close,band.mid,band.end,band.count*8.f};
             kernel.family=id;
@@ -492,7 +503,8 @@ public:
             if(site==7)cout<<band.name<<" "<<args[0].InstanceCount<<"/"<<args[1].InstanceCount<<"/"<<args[2].InstanceCount<<"    ";
         }
         if(site==7)cout<<endl;
-        require(total>5,"no seeds");
+        if(site==5||site==10)require(total==0,"seed in sealed gallery or salt shore");
+        else require(total>5,"no seeds");
         if(site==7)require(flowers>1000,"missing flowers");
         if(site==1||site==5||site==6||site>=8)require(!flowers,"wrong biome");
         cout<<"Site "<<site<<" ("<<(full?"full disk":"frustum")<<")  stems "<<total<<"  stars "<<flowers<<"  triangles "<<triangles<<endl;

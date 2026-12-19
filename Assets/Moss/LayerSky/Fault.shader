@@ -226,6 +226,21 @@ SubShader{
     float3 axial=lerp(float3(1.39,1.274,.939),float3(.683,.84,1.23),low);
     float sunlight=diffuse*(.542+.314*normal.y+.196*ceiling)*(.425+.809*parcel);
     float3 illumination=lerp(fill,axial,saturate(sunlight));
+    // The upper eighty metres are weathered slate, with iron-stained
+    // roots where the spurs break the seam. Moss survives in pockets.
+    float scarp=smoothstep(1984.,2056.,y+12.*(wash.b-.5));
+    if(scarp>.001){
+        float band=smoothstep(.26,.71,variation-.11*groove);
+        float3 granite=lerp(float3(.065,.056,.061),float3(.218,.224,.231),band);
+        granite*=.71+.31*fleck+.34*beds-.35*groove-.33*seam;
+        if(type==1||type==3||type==10){
+            granite=lerp(float3(.064,.03,.021),float3(.183,.108,.069),band)*(.68+.53*fleck);
+            granite+=float3(.12,.163,.151)*ceiling*chalk;
+        }
+        if(type==4||type==5||type==11)granite*=float3(.45,.48,.26);
+        colour=lerp(colour,granite,scarp*.962);
+        glow*=1.-.91*scarp;
+    }
     colour*=illumination*occlusion*(.113+.887*k.y);
     colour+=glint*k.y+glow;
     // A recessed mouth points back to the third layer. Falloff is tied

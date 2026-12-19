@@ -17,7 +17,14 @@ View shape(float3 local:POSITION,float4 uv:TEXCOORD0) {
     View o;
     float t=_SkyState.x;
     float3 pt=TransformObjectToWorld(local);
-    if(uv.w<0.){
+    if(uv.w< -1.5){
+        float seed=frac(-uv.w);
+        float2 r=SafeNormalize(float3(local.x,0,local.z)).xz;
+        float phase=seed*11.31+uv.z*.073+t*2.18;
+        float4 drift=silkLevel(float2(.39*seed+.041*uv.x,uv.z*.008+t*.217),1.21);
+        pt.xz+=r*((drift.r-.476)*1.38+.338*sin(phase)+.139*cos(phase*2.61+uv.x));
+        pt.xz+=float2(-r.y,r.x)*(.57*cos(phase*1.15)+.81*uv.x*(drift.g-.38));
+    }else if(uv.w<0.){
         float2 ribbon=float2(uv.x*3.,uv.y*.011+t*.213);
         float drift=(silkLevel(ribbon,1.78).r-.348)*.627;
         pt.xz+=normalize(local.xz)*drift;
@@ -72,7 +79,24 @@ half4 paint(View i, FRONT_FACE_TYPE face : FRONT_FACE_SEMANTIC):SV_Target{
     float4 q=i.uv;
     float3 rgb;
     float alpha;
-    if(q.w<0.) {
+    if(q.w< -1.5){
+        float seed=frac(-q.w);
+        float2 belt=float2(seed*.893+.039*q.x,q.z*.0079+t*(.184+.079*seed));
+        float4 dye=silkAt(belt);
+        float4 fibre=silkAt(belt*float2(2.19,1.93)+float2(.014*(dye.b-.5),.031*t));
+        float4 holes=silkAt(float2(.193*seed+.097*q.x,q.z*.019+t*.626)+.073*dye.xy);
+        float streak=.417*dye.r+.298*fibre.g+.183*holes.r+.167*fibre.a;
+        float strand=abs(q.x+.21*(holes.g-.5));
+        float spread=1.-smoothstep(.15,.97,strand);
+        float airy=smoothstep(.412+.093*strand,.791,streak);
+        float foot=1.-smoothstep(-8.,35.,q.z);
+        float fall=smoothstep(.17,.56,holes.b+.12*fibre.r);
+        float envelope=smoothstep(.013,.13,q.y)*(1.-smoothstep(.58,.985,q.y));
+        float3 icy=lerp(float3(.047,.067,.12),float3(.22,.318,.481),airy);
+        rgb=lerp(icy,float3(.493,.581,.831),.136+.481*foot);
+        rgb+=float3(.249,.328,.484)*smoothstep(.698,.941,streak+.141*holes.a);
+        alpha=spread*envelope*(.04+.578*airy)*(.32+.441*fall+.27*foot);
+    }else if(q.w<0.) {
         // The falling curtain is wet glass. Showing the back through the folds
         // overprints individual triangles on every horizontal turn.
         if(IS_FRONT_VFACE(face,1,0)==0)discard;
@@ -93,7 +117,18 @@ half4 paint(View i, FRONT_FACE_TYPE face : FRONT_FACE_SEMANTIC):SV_Target{
         rgb+=.083*smoothstep(.787,.982,streak.g+.231*brush.g)*float3(.67,.71,.926);
         float rill=smoothstep(.531,.738,.51*streak.g+.20*brush.a+.31*flow.r);
         rgb*=float3(.84,.826,.802)*(.83+.28*rill);
-        alpha=(.882+.095*light)*top*depth;
+        // Keep the broad centre readable through the separated threads.
+        // A soft falloff at grazing angles breaks up the former hard edge.
+        float facing=abs(dot(SafeNormalize(float3(GetCameraPositionWS().xz-i.p.xz,.001)).xy,
+                     float2(cos(q.x*6.283185),sin(q.x*6.283185))));
+        float edge=smoothstep(.031,.56,facing+.35*(base-.469));
+        float4 slip=silkAt(float2(q.x*21.+.041*(brush.b-.5),q.y*.017+t*.452));
+        float threads=smoothstep(.579,.818,slip.g*.34+slip.r*.47+.31*streak.g);
+        float clump=sin(q.x*81.6814+1.473*flow.r+.25*brush.g);
+        rgb*=.741+.186*light+.127*rill+.101*clump;
+        rgb+=float3(.126,.186,.261)*threads*(.28+.431*rill);
+        rgb+=float3(.076,.143,.168)*foot*streak.g;
+        alpha=(.826+.132*light)*top*depth*(.211+.789*edge);
     }else if(q.w>=5.){
         float radius=dot(q.xy,q.xy);
         float seed=frac(q.w);
@@ -128,7 +163,7 @@ half4 paint(View i, FRONT_FACE_TYPE face : FRONT_FACE_SEMANTIC):SV_Target{
             alpha=a*a*(.122+.34*streak)*peak;
         }else if(q.w<3.){
             rgb=lerp(float3(.271,.331,.59),float3(.873,.89,1.29),f);
-            alpha=a*a*(.229+.073*plume.g);
+            alpha=a*a*(.247+.081*plume.g);
         }else{
             rgb=lerp(float3(.142,.179,.251),float3(.423,.451,.57),f);
             alpha=a*a*.203*smoothstep(4.,24.,range);

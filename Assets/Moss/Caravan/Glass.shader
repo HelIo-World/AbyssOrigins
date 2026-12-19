@@ -14,6 +14,7 @@ Shader "Caravan/Quiet Glass" {
             #include "../Studio.hlsl"
             float4 reflectLens(Screen i):SV_Target{
                 waterLimit(i.coord);
+                recallWave(i.coord);
                 float2 u=i.tex.xy;
                 float3 view=gladeView(i.coord);
                 float3 cam=restDirection(view);

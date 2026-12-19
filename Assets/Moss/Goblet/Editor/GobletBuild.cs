@@ -17,7 +17,8 @@ public static partial class GobletBuild
         "Spiral", "Crooked", "Chute", "Tide", "Fortitude", "Fern", "Glow", "Marker", "Resting",
         "Elder", "Vault", "Coil", "Spore",
         "Slate", "Lichen", "Spring",
-        "Wave", "Fossil", "Support"
+        "Wave", "Fossil", "Support",
+        "Dewbell", "Emberpod", "Saltstar", "Nightspray", "Mistwing", "Cinderwing"
     };
 
     static T Read<T>(string file) where T : Object
@@ -38,6 +39,7 @@ public static partial class GobletBuild
             foreach (var error in ShaderUtil.GetShaderMessages(shader)) Debug.LogError(error.message);
             throw new InvalidDataException("Check Watershed shader");
         }
+        var atlas = TerraceBake.Outcrop();
         string file = Source + "Watershed.mat";
         var mat = AssetDatabase.LoadAssetAtPath<Material>(file);
         if (!mat)
@@ -48,6 +50,7 @@ public static partial class GobletBuild
         if (mat.shader != shader) mat.shader = shader;
         mat.enableInstancing = true;
         mat.SetTexture("_Bristles", Read<Texture2D>("Assets/Moss/Pigment.asset"));
+        mat.SetTexture("_Outcrop", atlas);
         EditorUtility.SetDirty(mat);
         int total = 0;
         foreach (string id in Names)
@@ -76,6 +79,17 @@ public static partial class GobletBuild
         return r;
     }
 
+    public static void Understory()
+    {
+        if(!Application.isBatchMode)throw new InvalidOperationException("Batch only");
+        Material mat=Read<Material>(Source+"Watershed.mat");
+        foreach(var id in new[]{"Dewbell","Emberpod","Saltstar","Nightspray","Mistwing", "Cinderwing","Lichen","Slate","Crystal","Spring"}){
+            var file=Source+"Mesh/"+id;
+            Assemble(id,Read<Mesh>(file+".meshbin"),Read<Mesh>(file+"Far.meshbin"),mat);
+        }
+        AssetDatabase.SaveAssets();
+    }
+
     static void Assemble(string id, Mesh high, Mesh far, Material mat)
     {
         if (high.vertexCount <= far.vertexCount || far.vertexCount < 3)
@@ -91,6 +105,8 @@ public static partial class GobletBuild
                 "Basin" or "Shallow" or "Fan" => .73f,
                 "Bud" => .53f,
                 "Hideout" => .271f,
+                "Mistwing" or "Cinderwing" => .081f,
+                "Dewbell" or "Emberpod" or "Nightspray" or "Saltstar" => .175f,
                 "Fortitude" or "Fern" or "Glow" or "Marker" => .205f,
                 "Resting" => .327f,
                 "Elder" or "Vault" => .79f,
@@ -120,6 +136,18 @@ public static partial class GobletBuild
             Debug.Log($"GOBLET {id} {high.GetIndexCount(0)/3}/{far.GetIndexCount(0)/3} triangles. Bounds {high.bounds}");
         }
         finally { Object.DestroyImmediate(root); }
+    }
+
+    public static void UpdateWash()
+    {
+        var atlas = TerraceBake.Outcrop();
+        var mat = Read<Material>(Source + "Watershed.mat");
+        mat.SetTexture("_Outcrop", atlas);
+        EditorUtility.SetDirty(mat);
+        AssetDatabase.SaveAssetIfDirty(mat);
+        AssetDatabase.ImportAsset(Source + "Watershed.mat",ImportAssetOptions.ForceSynchronousImport);
+        if (!Read<Material>(Source+"Watershed.mat").GetTexture("_Outcrop"))
+            throw new InvalidDataException("Outcrop texture did not survive material reload");
     }
 
     // Refresh the bounds used by the streaming renderer without rebuilding
@@ -153,8 +181,11 @@ public static partial class GobletBuild
     {
         var seen = new HashSet<Mesh>();
         var mat = Read<Material>(Source + "Watershed.mat");
-        if (!mat.enableInstancing || !mat.GetTexture("_Bristles") || ShaderUtil.ShaderHasError(mat.shader))
-            throw new InvalidDataException("Landmark material");
+        if (!mat.enableInstancing || !mat.GetTexture("_Bristles") || !mat.GetTexture("_Outcrop") || ShaderUtil.ShaderHasError(mat.shader))
+        {
+            foreach (var error in ShaderUtil.GetShaderMessages(mat.shader)) Debug.LogError(error.message);
+            throw new InvalidDataException($"Landmark material {mat.name}, instancing {mat.enableInstancing}, pigments {mat.GetTexture("_Bristles")}, outcrop {mat.GetTexture("_Outcrop")}");
+        }
         foreach (string id in Names)
         {
             var root = Read<GameObject>(Folder + id + ".prefab");

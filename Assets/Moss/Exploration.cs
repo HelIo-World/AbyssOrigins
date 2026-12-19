@@ -11,7 +11,7 @@ public sealed partial class GalleryWalk {
         public PartyTrail party;
         public readonly OrbitRig orbit;
         public float clock;
-        public int landing=-1;
+        public int landing=-1,cup;
         public float greet=-1,blend;
         public Wayfarer.PauseFrame snapshot;
         public Outing(Camera lens,TrailGround terrain=null){
@@ -29,7 +29,7 @@ public sealed partial class GalleryWalk {
     public float Bearing=>outing?.orbit.Yaw??0;
     public bool Greeting=>Exploring&&outing.greet>=0;
     // Local coordinates for the fixed camera takes and animation tests only.
-    // Live controls enter the same creek in the streamed fourth layer.
+    // The garden camera can still enter the creek in the streamed fourth layer.
     public void Explore(float bearing=-20){
         if(studio||!FindSubject())return;
         if(!Exploring||OnLayer)StopPath();
@@ -109,6 +109,7 @@ public sealed partial class GalleryWalk {
     public void Drive(Vector2 move,bool run,Vector2 orbit,float zoom,float seconds){
         if(!Exploring||studio||paused)return;
         float dt=Clamp(seconds,0,.1f);
+        if(Pulling){Winch(dt);return;}
         var m=outing.motor;
         float heading=(outing.orbit.Yaw+orbit.x)*Deg2Rad;
         float s=Sin(heading),c=Cos(heading);
@@ -128,34 +129,34 @@ public sealed partial class GalleryWalk {
         (Input.GetKey(positive)?1:0)-(Input.GetKey(negative)?1:0);
     static Vector2 ReadMove()=>new Vector2(Axis(KeyCode.D,KeyCode.A),Axis(KeyCode.W,KeyCode.S));
     // Sample inside the client area only. A new window size, focus change,
-    // menu or Alt clutch starts a fresh motion, without moving the OS cursor.
+    // or menu starts a fresh motion, without moving the OS cursor.
     public struct MouseOrbit {
         Vector2 last;
         Vector2Int size;
         public static bool Inside(Vector2 p,int width,int height)=>
             p.x>=0&&p.y>=0&&p.x<width&&p.y<height;
-        public Vector2 Sample(Vector2 p,int width,int height,bool free,bool fine){
-            if(free||!Inside(p,width,height)){this=default;return default;}
+        public Vector2 Sample(Vector2 p,int width,int height){
+            if(!Inside(p,width,height)){this=default;return default;}
             var frame=new Vector2Int(width,height);
             Vector2 delta=size==frame?p-last:Vector2.zero;
             last=p;
             size=frame;
             // Displacement already spans one frame, unlike keyboard rates.
-            return new Vector2(delta.x,-delta.y)*((fine?150f:216f)/Max(360,height));
+            return new Vector2(delta.x,-delta.y)*(216f/Max(360,height));
         }
     }
-    static bool FreePointer=>Input.GetKey(KeyCode.LeftAlt)||Input.GetKey(KeyCode.RightAlt);
+    internal Vector2 MouseLook(Vector2 p,int width,int height,float wheel,out float zoom){
+        zoom=MouseOrbit.Inside(p,width,height)?wheel:0;
+        return pointer.Sample(p,width,height);
+    }
     Vector2 ReadLook(float dt,out float zoom){
         Vector2 degrees=new Vector2(Axis(KeyCode.RightArrow,KeyCode.LeftArrow)*105,
             Axis(KeyCode.DownArrow,KeyCode.UpArrow)*65)*dt;
-        Vector2 p=Input.mousePosition;
-        bool free=FreePointer;
-        degrees+=pointer.Sample(p,Screen.width,Screen.height,free,Input.GetMouseButton(1));
-        zoom=!free&&MouseOrbit.Inside(p,Screen.width,Screen.height)?Input.mouseScrollDelta.y:0;
+        degrees+=MouseLook(Input.mousePosition,Screen.width,Screen.height,Input.mouseScrollDelta.y,out zoom);
         return Vector2.ClampMagnitude(degrees,25f);
     }
-    void OnApplicationFocus(bool focused)=>pointer=default;
-    void OnDisable()=>pointer=default;
+    void OnApplicationFocus(bool focused){pointer=default;resumed=true;}
+    void OnDisable(){pointer=default;ReleaseSun();}
     // A stopped playhead still needs to follow window changes. Never
     // advance the spring in a held shot, including when the game loses focus.
     void FitHeldView(){
@@ -181,9 +182,17 @@ public sealed partial class GalleryWalk {
             return;
         }
         if(Input.GetKeyDown(KeyCode.N))RimMusic.Toggle();
-        if(!studio&&ReadAtlas())return;
+        if(Pulling){
+            if(Input.GetKeyDown(KeyCode.Space))FreezeMotion(!paused);
+            if(Input.GetKeyDown(KeyCode.Escape)&&!Application.isEditor)Application.Quit();
+            if(!paused)Drive(default,false,default,0,dt);
+            return;
+        }
+        if(!studio&&ReadAtlas()){CancelSense();return;}
+        if(!studio&&!paused&&(Input.GetKeyDown(KeyCode.LeftShift)||Input.GetKeyDown(KeyCode.RightShift)))
+            Trip.TogglePace();
         if(!studio&&Input.GetKeyDown(KeyCode.B))Redistribute();
-        int change=Input.GetKeyDown(KeyCode.Q)?1:Input.GetKeyDown(KeyCode.E)?-1:0;
+        int change=Input.GetKeyDown(KeyCode.Q)?1:0;
         if(change!=0){
             SelectHero((Hero+change+Members)%Members);
             if(Team==null)return;
@@ -197,7 +206,7 @@ public sealed partial class GalleryWalk {
             if(Exploring){Choose(0);paused=false;}else WalkFromBrook();
             return;
         }
-        if(!studio&&mode==Presentation.Fixed&&!paused&&!FreePointer&&Input.GetMouseButtonDown(0)
+        if(!studio&&mode==Presentation.Fixed&&!paused&&Input.GetMouseButtonDown(0)
             &&MouseOrbit.Inside(Input.mousePosition,Screen.width,Screen.height))WalkFromBrook();
         Vector2 wish=studio?Vector2.zero:ReadMove();
         // A held direction must not undo F, Home or the user's preset
@@ -220,12 +229,13 @@ public sealed partial class GalleryWalk {
             if(Input.GetKeyDown(KeyCode.R)){
                 if(!OnLayer)Explore();
                 else if(outing.landing<0)WalkFromBrook();
-                else TravelTo(outing.landing);
+                else VisitSite(outing.landing);
                 return;
             }
             if(paused){pointer=default;return;}
+            if(Input.GetKeyDown(KeyCode.E)&&InteractWithRim())return;
             Vector2 turn=ReadLook(dt,out float zoom);
-            Drive(wish,Input.GetKey(KeyCode.LeftShift)||Input.GetKey(KeyCode.RightShift),turn,zoom,dt);
+            Drive(wish,Trip.Running,turn,zoom,dt);
             return;
         }
         Tick(dt);

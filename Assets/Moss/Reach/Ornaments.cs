@@ -9,7 +9,7 @@ using Object = UnityEngine.Object;
 // A narrow, moving window of the rooted objects in FourthGround. Geometry,
 // collision and dressing all sample the same seed and the same revolution.
 // Only the three creepers and two camera volumes need scene objects.
-public sealed class Ornaments : IDisposable {
+public sealed partial class Ornaments : IDisposable {
     const int Reach=7,Slots=2*Reach+1,CoastReach=16;
     public const int TriangleLimit=458000,HomeLimit=650000;
     const int SunLimit=231000,HouseSunLimit=463000;
@@ -82,8 +82,10 @@ public sealed class Ornaments : IDisposable {
         public int high,low;
         public float threshold;
         public int keep;
+        public readonly bool visitor;
         public Form(string name){
             id=name;
+            visitor=name is "Mistwing" or "Cinderwing";
             path="Goblet/"+name;
             (range,detail,boost)=name switch {
                 "Hideout"=>(168f,34f,8f),
@@ -92,6 +94,8 @@ public sealed class Ornaments : IDisposable {
                 "Resting"=>(73f,17f,1.86f),
                 "Marker"=>(48f,8f,1.31f),
                 "Glow" or "Fortitude"=>(27f,5.8f,.92f),
+                "Dewbell" or "Emberpod" or "Nightspray" or "Saltstar"=>(35f,8.6f,.97f),
+                "Mistwing" or "Cinderwing"=>(18f,4.1f,.64f),
                 "Fern"=>(33f,7.8f,.87f),
                 "Coil" or "Spore"=>(53f,9.2f,.95f),
                 "Lichen" or "Slate"=>(65f,11f,.99f),
@@ -160,6 +164,10 @@ public sealed class Ornaments : IDisposable {
             float k=Clamp(Sqrt(p.size),.49f,1.21f);
             items[count]=new Instance{art=f,matrix=matrix,box=b,focus=matrix.MultiplyPoint3x4(f.focus),
                 detail=Min(f.threshold*p.size,f.detail*k),range=f.range*k,weight=f.boost*(p.anchor?1.22f:1)};
+            if(f.visitor){
+                b.Expand(2.62f);
+                items[count].box=b;
+            }
             if(count++==0)box=b;else box.Encapsulate(b);
         }
     }
@@ -223,7 +231,7 @@ public sealed class Ornaments : IDisposable {
         return Boughs.Grounded(p,page,m);
     }
     void Place(Page page,Boughs.Plant p){
-        if(p.name is "Fern" or "Coil" or "Glow"){
+        if(p.name is "Dewbell" or "Emberpod" or "Nightspray" or "Saltstar" or "Fern" or "Coil" or "Glow"){
             if(page.id==Hut/Step&&p.name=="Coil"){
                 // Leave the lower fork of the approach open at character
                 // eye height, including the view up the left side of the stair.
@@ -241,7 +249,105 @@ public sealed class Ornaments : IDisposable {
         var form=Species(p.name);
         form.keep=4;
         form.Open();
-        page.Add(form,p,Planted(p,page.id));
+        var matrix=Planted(p,page.id);
+        page.Add(form,p,matrix);
+        if(p.size<.81f||p.name is not ("Dewbell" or "Nightspray" or "Emberpod"))return;
+        bool warm=p.name=="Emberpod";
+        int seed=unchecked((int)WildSeed.Value+RoundToInt(371*p.p.x)+113*RoundToInt(419*p.p.z));
+        if(p.size<1.065f&&Random01(seed,7)>.37f)return;
+        // Rest point in the local frame of the first flower of each
+        // species. The plant matrix includes the mirror and ground fit.
+        Vector3 poll=p.name switch {
+            "Dewbell"=>new Vector3(.042f,.759f,.233f),
+            "Emberpod"=>new Vector3(.243f,1.143f,.111f),
+            _=>new Vector3(.139f,.926f,.198f)
+        };
+        var at=matrix.MultiplyPoint3x4(poll);
+        string id=warm?"Cinderwing":"Mistwing";
+        var insect=new Boughs.Plant(id,at,Random01(seed,47)*360,.71f+.318f*Random01(seed,42));
+        var wing=Species(id);wing.keep=4;wing.Open();
+        page.Add(wing,insect,insect.Pose);
+    }
+    static Matrix4x4 Forage(Matrix4x4 m,float clock){
+        // Hover and return periodically, pausing on a blossom. The same
+        // flight is evaluated in the lit pass and in the shadow pass.
+        float phase=.67f*m.m03+.86f*m.m23;
+        float t=clock*(.67f+.13f*Sin(phase))+phase;
+        float u=Sin(t);
+        float free=SmoothStep(0,1,Clamp01((Abs(u)-.19f)*2.35f));
+        float arc=t*2+.42f*Sin(4*t);
+        var local=new Vector3(.51f*Sin(arc),.27f+.161f*Cos(t*4+.36f)+.044f*Sin(t*12),.476f*(1-Cos(arc)));
+        var rot=Quaternion.Euler(7*Cos(4*t)*free,arc*Rad2Deg-90,13f*Sin(t*3)*free);
+        return m*Matrix4x4.TRS(local*free,rot,Vector3.one);
+    }
+    internal void Footprints(LeafShade atlas,Vector3 eye){
+        foreach(var page in pages){
+            if(page==null||page.count==0||page.id<0||page.box.SqrDistance(eye)>18*18)continue;
+            for(int j=0;j<page.count;j++){
+                ref var it=ref page.items[j];
+                if(it.box.SqrDistance(eye)>16*16)continue;
+                ref var m=ref it.matrix;
+                float scale=Sqrt(m.m00*m.m00+m.m20*m.m20);
+                if(scale<.001f)continue;
+                float radius=it.art.id switch{
+                    "Elder"=>2.42f,"Crooked"=>2.21f,"Spiral"=>1.81f,
+                    "Chute"=>1.63f,"Crystal"=>1.40f,"Fossil"=>2.5f,
+                    "Lichen" or "Slate"=>1.84f,"Spore"=>1.02f,
+                    "Fern"=>.39f,"Glow"=>.32f,"Coil"=>.44f,
+                    "Emberpod"=>.48f,"Dewbell" or "Nightspray"=>.45f,
+                    "Saltstar"=>.54f,_=>0
+                };
+                if(radius==0)continue;
+                float a=Min(5.6f,radius*scale);
+                float b=a*(radius>1.1f?.806f:.97f);
+                atlas.Ellipse(m.m03,m.m23,a,b,m.m00/scale,m.m20/scale,radius>1.1f?3.4f:2.12f);
+            }
+        }
+    }
+    // Root clusters sit beyond the navigable edge, against the retaining scarp.
+    void Skirt(Page page){
+        int cell=page.id;
+        float t=cell*Step+16;
+        if(t<402||t>GorgeStart||MineralOnly(t)||Abs(t-Field)<110||Abs(t-Hut)<68||
+           Abs(t-Acid)<53||Abs(t-Ford)<46||Zone(t)==6||Abs(t-Glass)<37)return;
+        bool spring=Abs(t-Bath)<75;
+        int bank=cell*9353+361;
+        if(!spring&&Random01(bank,1)<.31f)return;
+        void Edge(string id,float s,float outset,float size,float sink,int key){
+            if(MineralOnly(s)||Zone(s)==6)return;
+            var f=Cross(s);
+            float wide=size*(id=="Elder"?4.7f:id=="Lichen"?2.19f:.91f);
+            float toe=f.r+f.h;
+            for(int i=-2;i<=2;i++){
+                var q=Cross(s+wide*i*.5f);
+                toe=Max(toe,q.h+q.r);
+            }
+            Vector3 seat=Out(s)*(toe+outset+wide)+Vector3.up*(Rise(s,f.h,f)-sink*size);
+            Place(page,new Boughs.Plant(id,seat,360*Random01(key,331),size,true));
+        }
+        // Talus and a second canopy on the exposed side of the spring.
+        if(cell==(Bath-23)/Step){
+            Edge("Elder",Bath-23.5f,1.82f,.914f,.57f,774);
+            Edge("Elder",Bath-32.6f,2.7f,.55f,.72f,1703);
+            Edge("Lichen",Bath-18.24f,.48f,2.38f,.33f,918);
+            Edge("Lichen",Bath-22.74f,.14f,1.74f,.26f,536);
+            Edge("Lichen",Bath-28.31f,.69f,2.26f,.46f,779);
+            Edge("Lichen",Bath-29.72f,.18f,.71f,.24f,122);
+            Edge("Coil",Bath-25.6f,.28f,.65f,.19f,111);
+        }
+        float origin=t+17*(Random01(bank,81)-.5f);
+        if(spring||Random01(bank,13)<.51f)
+            Edge("Elder",origin+.85f,1.23f,.48f+.34f*Random01(bank,714),.62f,bank);
+        int groups=spring?3:1+(int)(Random01(bank,265)*2);
+        for(int j=0;j<groups;j++){
+            int key=bank+j*831;
+            float s=origin+.54f+(j==0?0:j==1?-7.7f:8.91f)+Random01(key,7)*3.7f;
+            float size=1.18f+1.23f*Random01(key,9);
+            Edge("Lichen",s,1.27f,size,.51f,key);
+            Edge("Lichen",s+size*1.83f,.71f,size*.51f,.45f,key+55);
+            Edge("Fern",s+.82f,.42f,1.34f,.19f,key+82);
+            if(j==0)Edge("Coil",s-1.81f,.49f,.88f,.19f,key+126);
+        }
     }
     // Short satellites live in the foot of an existing obstacle, or around
     // the stair and pool outside the walked lanes. Never add a new trunk,
@@ -258,14 +364,14 @@ public sealed class Ornaments : IDisposable {
             Vector3 d=Door;
             // A gap, rather than a row, between the stair and the stream.
             Tuft(Hut,d,"Coil",-2.05f,-1.72f,.53f,31);
-            Tuft(Hut,d,"Glow",-2.24f,-2.36f,.8f,50);
-            Tuft(Hut,d,"Glow",-1.75f,-2.43f,.41f,109);
+            Tuft(Hut,d,"Nightspray",-2.24f,-2.36f,.8f,50);
+            Tuft(Hut,d,"Nightspray",-1.75f,-2.43f,.41f,109);
             Tuft(Hut,d,"Fern",-1.36f,-3.79f,.69f,48);
             Tuft(Hut,d,"Fern",1.51f,-2.48f,.92f,-76);
-            Tuft(Hut,d,"Glow",2.05f,-2.2f,.63f,-20);
+            Tuft(Hut,d,"Nightspray",2.05f,-2.2f,.63f,-20);
             Tuft(Hut,d,"Fortitude",1.13f,-5.18f,.78f,-24);
             Tuft(Hut,d,"Fortitude",1.54f,-4.76f,.65f,137);
-            Tuft(Hut,d,"Glow",4.43f,11.16f,.63f,31);
+            Tuft(Hut,d,"Nightspray",4.43f,11.16f,.63f,31);
             Tuft(Hut,d,"Fern",6.83f,10.42f,.94f,74);
             Tuft(Hut,d,"Fern",7.3f,10.59f,.55f,-119);
             Tuft(Hut,d,"Fern",-2.28f,23.7f,.63f,65);
@@ -274,13 +380,14 @@ public sealed class Ornaments : IDisposable {
         }
         if(Contains(Bath)){
             Vector3 d=BathOrigin;
-            Tuft(Bath,d,"Glow",2.31f,-4.45f,.81f,-55);
-            Tuft(Bath,d,"Glow",2.69f,-4.21f,.5f,-125);
+            Tuft(Bath,d,"Dewbell",2.31f,-4.45f,.81f,-55);
+            Tuft(Bath,d,"Dewbell",2.69f,-4.21f,.5f,-125);
             Tuft(Bath,d,"Fern",3.16f,-4.03f,.71f,124);
-            Tuft(Bath,d,"Coil",-4.07f,-2.86f,.68f,49);
-            Tuft(Bath,d,"Fern",-4.35f,-3.59f,.66f,128);
-            Tuft(Bath,d,"Glow",-2.64f,-4.41f,.82f,63);
+            Tuft(Bath,d,"Coil",-4.28f,-4.29f,.574f,63);
+            Tuft(Bath,d,"Fern",-3.64f,-4.35f,.76f,151);
+            Tuft(Bath,d,"Dewbell",-2.64f,-4.41f,.82f,63);
         }
+        Skirt(page);
         foreach(var member in ground.Lot(page.id).satellites)Place(page,member);
     }
     // The sea supports all belong to the terminal lot. Six of them stand
@@ -405,7 +512,7 @@ public sealed class Ornaments : IDisposable {
     // trunk, rock, stair or knotted root must always match its render.
     void ClearFronds(ref Instance plant,Vector3 eye){
         var kind=plant.art.id;
-        if(kind is not ("Coil" or "Glow" or "Fern" or "Fortitude"))return;
+        if(kind is not ("Dewbell" or "Emberpod" or "Nightspray" or "Saltstar" or "Coil" or "Glow" or "Fern" or "Fortitude"))return;
         Vector3 origin=plant.matrix.GetColumn(3);
         var ray=traveler+Vector3.up*.68f-eye;
         float t=Clamp01(Vector3.Dot(origin-eye,ray)/Max(.01f,ray.sqrMagnitude));
@@ -580,7 +687,8 @@ public sealed class Ornaments : IDisposable {
             var f=item.art;
             item.high=t.near;
             var display=item;
-            if(t.close)ClearFronds(ref display,eye);
+            if(f.visitor)display.matrix=Forage(item.matrix,clock);
+            else if(t.close)ClearFronds(ref display,eye);
             int next=t.near?1:0;
             float amount=item.phase.Select(next,Frames,clock,out int companion,transition);
             // Colour and caster budgets are independent. At a distance the

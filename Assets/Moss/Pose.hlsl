@@ -7,8 +7,24 @@ float4x4 _Wayfarer[41];
 float4 _Features; // lid closure, lip closure, gaze X, gaze Y
 float4 _Listening; // zero by default; cast, brow, mouth corners, asymmetry
 float _RegGrip;
+float _OpenLeft;
 float _Posed;
 float _PawBlush;
+
+// A single three-dimensional dissolve over the whole silhouette.
+// Sample the same anchored motes in the colour, ink, glass and depth
+// passes so no part (including the shadow) pops in before the rest.
+float4 _HomeLight;
+float recallWave(float3 world){
+    if(_HomeLight.w<=0)return 0;
+    float3 p=world-_HomeLight.xyz;
+    float3 q=p*float3(43.,36.,48.);
+    float3 a=sin(q.yzx+1.54*sin(q.xzy*.72));
+    float scatter=dot(a,float3(.109,.084,.106))+.057*cos(2.*q.z-q.x);
+    float gap=_HomeLight.w-(.47+.09*p.y+scatter);
+    clip(gap);
+    return (1.-smoothstep(.63,1.,_HomeLight.w))*(.68+.32*exp2(-8.*gap));
+}
 void poseVertex(inout Source a){
     if(_Posed<.5)return;
     int4 j=int4(round(a.joints*255.));
@@ -18,7 +34,9 @@ void poseVertex(inout Source a){
     if(w.z>.0)m+=_Wayfarer[j.z]*w.z;
     if(w.w>.0)m+=_Wayfarer[j.w]*w.w;
     float3 delta=0;
-    if(a.target.w>.5)delta=a.target.xyz*(a.target.w<1.5?_Features.x:a.target.w<2.5?_Features.y:_RegGrip);
+    // Choose the hand in bind space, before the arm crosses the body.
+    float curl=_RegGrip*(1.-(a.xyz.x>0.?_OpenLeft:0.));
+    if(a.target.w>.5)delta=a.target.xyz*(a.target.w<1.5?_Features.x:a.target.w<2.5?_Features.y:curl);
     // Lid geometry sweeps across the iris. Keep its painted radius in millimetres.
     if(abs(a.tex.z-20.)<.45)
         a.tex.xy+=delta.xy*float2(56.24297,-57.40528)-_Features.zw;

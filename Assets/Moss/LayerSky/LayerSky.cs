@@ -6,7 +6,7 @@ using UnityEngine.Rendering;
 // the fourth-layer root so the study and the old creek can suspend it at once.
 public sealed class LayerSky : IDisposable {
     public static readonly Vector3 Narrows=new Vector3(57,-3024,-3);
-    static readonly int State=Shader.PropertyToID("_SkyState");
+    static readonly int State=Shader.PropertyToID("_SkyState"),PoolMist=Shader.PropertyToID("_PoolMist");
     readonly Camera lens;
     readonly Transform stage;
     readonly MeshRenderer air,sea,wind,mist,rain;
@@ -139,7 +139,7 @@ public sealed class LayerSky : IDisposable {
         lastCount=plumeCount;
         plumeCount=0;
     }
-    public void Tick(Vector3 feet,float time,float enclosed) {
+    public void Tick(Vector3 feet,float time,float enclosed,float basin=0) {
         Flush();
         if(!stage||!lens)return;
         float outside=1-Ease(0,1,enclosed);
@@ -152,6 +152,7 @@ public sealed class LayerSky : IDisposable {
         Vector3 eye=lens.transform.position;
         atmosphere.Clear();
         atmosphere.SetVector(State,new Vector4(time,outside,cups,garden));
+        atmosphere.SetFloat(PoolMist,basin);
         Show(air,true,eye);
 
         // Near the opening the tall central falls are visible above the sea.

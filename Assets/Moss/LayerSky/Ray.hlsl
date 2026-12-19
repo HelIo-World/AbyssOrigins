@@ -13,7 +13,7 @@ float4 layerClimate(float y) {
 }
 float3 layerSunDir(float y) {
     float turn=sin(.000765*y);
-    return normalize(float3(.283+.119*turn,.944,-.218+.045*turn));
+    return normalize(float3(.283+.119*turn,.944,-.218+.045*turn)+.944*_ShaftDrift.xzy);
 }
 float3 layerAirHue(float4 c) {
     float3 local=lerp(float3(.219,.393,.427),float3(.501,.661,.724),c.y);

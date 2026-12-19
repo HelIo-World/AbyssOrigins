@@ -162,6 +162,102 @@ public static partial class LayerReview {
             }
             Store("Burrow");
         }
+        // Columns split across the grain. Each longitudinal face has a
+        // broad plane, two cut edges and a few stepped breaks. The rim cut
+        // is in local metres, independent of the height of the whole spire.
+        void Column(int key,Vector3 root,float s,float r,float w,float height,float turn,
+            Vector3 drift,bool frost,float tip,bool minor){
+            float R(int i)=>Random01(key+537*i,541);
+            float J(int i)=>R(i)-.5f;
+            int sides=frost?6:R(4)>.55f?7:6;
+            float bevel=.044f+.067f*R(21);
+            float girth=Max(.18f,Min(r,w));
+            float plate=Min(.156f,girth/height);
+            float faceTurn=turn+4.6f*J(29);
+            var spin=Quaternion.AngleAxis(faceTurn,Vector3.up);
+            Vector3 a=spin*Out(s),b=spin*Along(s);
+            Vector3 delta=drift+Vector3.up*height;
+            bool spike=frost&&tip<.29f;
+            // A broken cap shears through one side. Tilt the fracture
+            // obliquely across the column rather than cropping a flat end.
+            float cut=(spike?.115f:frost?.93f:1.09f)*plate;
+            if(!spike)tip*=frost?.67f+.369f*R(562):.712f+.297f*R(562);
+            float split0=.511f+.116f*J(5);
+            float split1=.796f+.148f*J(7);
+            float tooth=.062f*plate;
+            var rings=new List<Vector4>(15);
+            void Level(float h,float span,float shade,float worn){
+                rings.Add(new Vector4(h,span,shade,worn));
+            }
+            Level(-.19f,.71f,.38f,0);
+            Level(.176f,.934f,.44f,0);
+            void Break(float h,float scale){
+                Level(h-1.43f*tooth,1.014f*scale,.719f,.146f);
+                Level(h-.54f*tooth,1.017f*scale,.88f,.84f);
+                Level(h,.898f*scale,.372f,.06f);
+                Level(h+tooth,.972f*scale,.585f,.264f);
+            }
+            if(minor)Level(split0,.99f,.665f,.136f);else Break(split0,1f);
+            float waist=spike?.673f:.932f;
+            if(frost||minor)Level(split1,waist,.931f,.19f);else Break(split1,waist);
+            Level(.91f,spike?.462f:.851f,.94f,.28f);
+            Level(.976f,spike?Max(.173f,tip*1.33f):tip,.834f,.238f);
+            Level(.993f,spike?tip:tip*.978f,1,.94f);
+            Level(1,spike?tip*.42f:tip*.842f,.946f,.659f);
+            var start=v.Count;
+            int vertices=2*sides;
+            // The paint coordinate is local to the prism. Periodic sine and
+            // cosine profiles map both edges without a polar UV seam.
+            var turnX=new float[sides];var turnZ=new float[sides];var shear=new float[sides];
+            float phase=PI*2*R(151),rate=PI*2/sides;
+            for(int j=0;j<sides;j++){
+                float x=phase+(j+.31f*J(j+100))*rate;
+                float step=1+.316f*J(j+180);
+                turnX[j]=Cos(x)*step;turnZ[j]=Sin(x)*step;
+                shear[j]=cut*(.64f*J(153+j)+turnX[j]*.531f+turnZ[j]*.317f);
+            }
+            int surface=frost?6:5;
+            float tint=.044f+.191f*R(86);
+            for(int i=0;i<rings.Count;i++){
+                var layer=rings[i];
+                float y=layer.x,span=layer.y;
+                float shoulder=Fade(.19f,.838f,y);
+                float stepOut=Fade(.616f,.992f,y);
+                var heave=a*(r*J(74)*.532f*stepOut)+b*(w*.297f*J(825)*stepOut);
+                for(int k=0;k<vertices;k++){
+                    int j=k/2,neighbour=(j+(k%2==0?-1:1)+sides)%sides;
+                    float t=bevel*(.87f+.37f*R(k+916));
+                    float crown=1-Fade(.719f,1,y)*.37f*Fade(.509f,.947f,R(j+761));
+                    float gain=span*crown*(1+.087f*Sin(y*9+phase+rate*j)+.063f*J(k+126));
+                    gain*=1+.153f*J(j+525)*Sin(y*17+phase);
+                    float x=Lerp(turnX[j],turnX[neighbour],t);
+                    float z=Lerp(turnZ[j],turnZ[neighbour],t);
+                    float slope=Lerp(shear[j],shear[neighbour],t)*(.38f+.62f*shoulder);
+                    float rise=y+slope*(spike?Min(1,(1-y)*3.8f):1);
+                    float line=(x*.681f+z*.726f);
+                    var p=root+delta*rise+heave+(a*(x*r)+b*(z*w))*gain;
+                    float driftMark=.032f*Sin(6*y+phase)+.068f*Cos(3*y+rate*j);
+                    float tone=layer.z*(.859f+.141f*R(k+275));
+                    float edge=layer.w*.427f+tint+.098f*(k%2);
+                    int index=Add(p,(line+driftMark)*girth+R(924)*37f,
+                        rise*height+.61f*key%34f,surface+edge,tone);
+                    if(i>0&&k>0)Strip(index-vertices-1,index-vertices,index,index-1,true);
+                }
+                int last=v.Count-1,first=last-vertices+1;
+                if(i!=0)Strip(last-vertices,first-vertices,first,last,true);
+            }
+            // Cap fans use the ring centre, keeping the bevel independent
+            // of variations in neighbour width near a chipped corner.
+            int lastRing=v.Count-vertices;
+            int basePt=Add(root-.19f*delta,37f*R(924),-.19f*height+.61f*key%34f,surface+tint,.46f);
+            int topPt=Add(root+delta+a*(r*J(74)*.532f)+b*(w*.297f*J(825)),37f*R(924),height+.61f*key%34f,surface+tint+.436f,.974f);
+            for(int j=0;j<vertices;j++){
+                int next=(j+1)%vertices;
+                Tri(basePt,start+j,start+next,-Vector3.up);
+                Tri(topPt,lastRing+j,lastRing+next,Vector3.up);
+            }
+        }
+
         // A shallow hanging fan of long basalt prisms, followed much lower
         // by the folded ice ridge. Both groups grow outside the walkable rim.
         public void Flutes(float at,bool ice){
@@ -201,8 +297,24 @@ public static partial class LayerReview {
                         float turn=43*slope+31f*(J(key,983)-.5f);
                         bool crown=ice&&J(key,927)>.24f;
                         float tip=crown?.059f+.16f*J(key,36):.59f+.29f*J(key,142);
-                        Tooth(key+salt,Square(s,u,-depth),s,w*1.28f,w*(.69f+.61f*J(key,74)),height,
-                            turn,drift,ice?2.12f:1.17f,tip,ice?6:7,.94f);
+                        Column(key+salt,Square(s,u,-depth),s,w*1.28f,w*(.69f+.61f*J(key,74)),height,
+                            turn,drift,ice,tip,false);
+                        if(!ice&&(j==0||J(key,814)>.43f)){
+                            // Narrow companions share a buried root with
+                            // the parent column. Upper flakes emerge only
+                            // once the side of the larger stone wears away.
+                            for(int splinter=0;splinter<(j==0?3:1);splinter++){
+                                int num=key*19+909+splinter*31;
+                                float dir=J(num,933)>.5f?-1:1;
+                                float size=w*(.264f+.256f*J(num,561));
+                                float reachTip=.536f+.39f*J(num,78);
+                                Vector3 foot=Square(s,u,-depth)-Out(s)*(side*w*(.332f+.37f*J(num,134)))+
+                                    Along(s)*(dir*w*(.213f+.71f*J(num,19)));
+                                Vector3 span=drift*reachTip+Along(s)*(w*(.84f*dir+.84f*(J(num,121)-.5f)));
+                                Column(num+salt,foot,s,size*.91f,size*1.198f,height*reachTip,
+                                    turn+17*dir,span,false,.416f+.294f*J(num,872),true);
+                            }
+                        }
                         int shards=1+(int)(J(key,635)*3);
                         for(int part=0;part<shards;part++){
                             int p=key+part*20051;
@@ -212,8 +324,8 @@ public static partial class LayerReview {
                             float offset=side*w*(.51f+.46f*J(p,613));
                             var foot=Square(s,u-offset,-depth)+Along(s)*span*w*1.25f;
                             var fall=drift*(h/height)+Along(s)*(span*h*.1f);
-                            Tooth(p+salt+315,foot,s,b,b*(.54f+J(p,811)),h,
-                                turn+span*21,fall,ice?2.25f:1.17f,ice?.098f:.83f,6);
+                            Column(p+salt+315,foot,s,b,b*(.54f+J(p,811)),h,
+                                turn+span*21,fall,ice,ice?.098f:.83f,true);
                         }
                     }
                     center+=width+Lerp(1.7f,8.2f,J(group,673));
@@ -233,7 +345,7 @@ public static partial class LayerReview {
                 float u=-a.l-(1.89f+Random01(j,214)*.64f)*size;
                 float h=Max(.1f,Rise(s,-a.l,a)+3024);
                 float lip=.41f+.86f*Random01(j,595);
-                float trough=Max(Near(s,18248,7,12),Near(s,Length-16,6,13));
+                float trough=Max(Near(s,SeaLip,7,12),Near(s,Length-16,6,13));
                 float level=h-Lerp(1.37f,3.8f,Random01(j,421))-.9f*trough;
                 float top=Max(.39f,level-1.45f*trough);
                 Tooth(2067+j,Radial(s,u,-3027),s,3.29f*size,3.57f*size,3+top,-15+28*lip,Out(s)*.27f,2.62f,.88f,9);
@@ -256,26 +368,37 @@ public static partial class LayerReview {
             Store("Brash");
         }
     }
+    public static void Columns(){
+        if(!Application.isBatchMode)throw new InvalidOperationException("Batch only");
+        var work=new Cornice();
+        work.Flutes(Curtain,false);
+        work.Flutes(FrostRib,true);
+        foreach(var part in new[]{"Glacier","Pipes"})
+            AssetDatabase.SaveAssetIfDirty(AssetDatabase.LoadAssetAtPath<Mesh>("Assets/Resources/Reach/"+part+".asset"));
+    }
     public static void Ridges(){
         if(!Application.isBatchMode)throw new InvalidOperationException("Batch only");
         var work=new Cornice();
-        work.Flutes(13824,false);
-        work.Flutes(16896,true);
+        work.Flutes(Curtain,false);
+        work.Flutes(FrostRib,true);
         work.Shore();
         foreach(var part in new[]{"Glacier","Pipes","Brash"})
             AssetDatabase.SaveAssetIfDirty(AssetDatabase.LoadAssetAtPath<Mesh>("Assets/Resources/Reach/"+part+".asset"));
         Transects();
     }
     public static void Carve(){
+        CarveBanks();
+        Check();
+    }
+    static void CarveBanks(){
         if(!Application.isBatchMode)throw new InvalidOperationException("Batch only");
         var work=new Cornice();
         work.Tunnel();
-        work.Flutes(13824,false);
-        work.Flutes(16896,true);
+        work.Flutes(Curtain,false);
+        work.Flutes(FrostRib,true);
         work.Shore();
         AssetDatabase.SaveAssets();
         var mat=Resources.Load<Material>("Reach/Bank");
         Need(!ShaderUtil.ShaderHasError(mat.shader),"Rim shader");
-        Check();
     }
 }

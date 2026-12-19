@@ -45,6 +45,7 @@ Screen rootVertex(Source a,uint number:SV_InstanceID){
     float3 tangent=SafeNormalize(cross(up,abs(up.z)>.87?float3(1.,0.,0.):float3(0.,0.,1.)));
     float3 bitangent=cross(tangent,up);
     float3 u=tangent*cs-bitangent*sn,v=bitangent*cs+tangent*sn;
+    float site=floor(s.pose.w),tint=frac(s.pose.w);
     float h=a.xyz.y;
     float3 n=u*a.normal.x+up*a.normal.y+v*a.normal.z;
     float2 breadth=a.xyz.xz;
@@ -53,6 +54,18 @@ Screen rootVertex(Source a,uint number:SV_InstanceID){
     if(kind<2){
         float spread=kind==1?lerp(.185,1.,smoothstep(.16,.246,h)):1.;
         breadth*=min(1.,width)+max(width-1.,0.)*spread;
+    }
+    if(kind==0||kind==2){
+        // A different silhouette for each root. Phase stays attached to
+        // the same blade when triangles disappear in the next LOD.
+        float different=frac(a.ao.y*1.694+frac(s.pose.z)*.891+tint*.78);
+        float shape=lerp(-1.,1.,different);
+        float tip=saturate(h*6.);
+        float curve=(kind==0?.233:.285)*tip;
+        breadth+=(shape*curve)*float2(breadth.y,-breadth.x);
+        breadth*=1.+.36*(tint-.5)-.216*shape;
+        h*=1.+shape*(kind==0?.29:.21);
+        n=normalize(n+.15*shape*(v-u));
     }
     float3 local=u*breadth.x+up*h+v*breadth.y;
     float bend=smoothstep(.002,kind==6?.96:.234,h);
@@ -73,9 +86,22 @@ Screen rootVertex(Source a,uint number:SV_InstanceID){
         }
     }
     int leaf=(int)round(a.tex.z);
-    float site=floor(s.pose.w),tint=frac(s.pose.w);
     float3 colour=SRGBToLinear(a.swatch.rgb);
-    if(leaf==51||leaf==104||leaf==133||leaf==134){
+    if(leaf==137||leaf==138){
+        float3 tintArea=lerp(float3(.62,.84,1.12),float3(1.034,1.025,.841),smoothstep(.245,.743,tint));
+        if(leaf==138)tintArea*=lerp(float3(.68,.96,1.29),float3(1.01,.99,1.),a.ao.y);
+        if(site==7.)tintArea*=float3(.61,1.,1.22);
+        else if(site>=8.)tintArea*=float3(.81,.87,1.17);
+        else tintArea*=float3(.807,.907,.981);
+        colour*=tintArea;
+        float crest=smoothstep(.36,.98,a.tex.y);
+        colour*=lerp(float3(.969,.96,.966),float3(.79,.84,.951),crest*a.ao.y);
+        if(site==9.||site==6.){
+            // Cool salt needles taking on a pale rim at the ice pillars.
+            float3 rime=lerp(float3(.033,.072,.104),float3(.258,.417,.374),a.tex.y);
+            colour=lerp(colour,rime,site==6.?.87:.68);
+        }
+    }else if(leaf==51||leaf==104||leaf==133||leaf==134){
         if(site==5.||site==6.||site>=9.)colour=lerp(colour,colour.gbr,.231);
         if(site==9.)colour=lerp(colour,float3(.106,.177,.194),.71);
         if(site==7.)colour.b+=.236*colour.g;
@@ -144,7 +170,37 @@ half4 undergrowth(Screen i,out uint mask:SV_Coverage):SV_Target{
         float3 direct=lerp(sky,float3(1.174,1.135,.937),lit);
         float contact=.73+.27*saturate(i.ao.x);
         outputColour=c*direct*contact;
-        if(leaf==104||leaf==51||leaf==133||leaf==134){
+        if(leaf==137||leaf==138){
+            float x=abs(i.tex.x),y=saturate(i.tex.y);
+            float clear=1.-smoothstep(.052,.69,length(fwidth(i.tex.xy)));
+            float3 viewer=gladeView(p);
+            float spine=1.-smoothstep(.008,.084,x);
+            float edge=smoothstep(.746,.97,x);
+            float3 golden=float3(.934,.97,.751);
+            float back=saturate(dot(-viewer,L));
+            float glow=lerp(.047,.21,back*back)*saturate(.65-.53*axis);
+            float occlusion=lerp(.51,1.,smoothstep(-.018,.125,i.local.x));
+            float rib=.16*spine+.093*edge+.079*(.5+.5*i.tex.x);
+            if(leaf==138){
+                float fan=pow(saturate(.5+.5*cos(49.*y-12.*x+2.35*x*x)),5.);
+                float variegation=(.126*fan+.184*spine)*smoothstep(.063,.29,y)*(1.-x);
+                float reflected=pow(saturate(dot(n,SafeNormalize(L+viewer))),17.);
+                rib+=variegation;
+                outputColour+=float3(.027,.047,.039)*reflected*sun*clear;
+                outputColour+=float3(.013,.019,.004)*spine*clear*saturate(.22+1.2*y);
+            }
+            outputColour+=c*golden*(glow*sun+.055*back)*(.24+.76*y);
+            outputColour*=occlusion*(.951+.118*y+clear*rib);
+        }else if(leaf==139){
+            float x=abs(i.tex.x),y=i.tex.y;
+            float aa=min(.34,length(fwidth(i.tex.xy)));
+            float rib=1.-smoothstep(.025,.066+aa,x);
+            float stripe=1.-smoothstep(.045,.124+aa,abs(y-.49+.31*x));
+            outputColour*=.851+.21*y+(.3*stripe+.144*rib)*(1.-smoothstep(.035,.32,aa));
+            outputColour+=float3(.017,.033,.006)*sun*y;
+        }else if(leaf==141){
+            outputColour=outputColour*.88+float3(.063,.034,.012)*i.tex.y;
+        }else if(leaf==104||leaf==51||leaf==133||leaf==134){
             if(leaf==104&&i.tex.w== -1.)outputColour=flutedStem(i.tex.xy,outputColour);
             float v=saturate(i.tex.y);
             float root=smoothstep(-.014,.144,i.local.x);
@@ -168,6 +224,9 @@ half4 undergrowth(Screen i,out uint mask:SV_Coverage):SV_Target{
             outputColour*=lerp(.831,1.09,saturate(i.tex.y));
         }
     }
-    return half4(reachAir(outputColour*shadeFoot(p),p),1.);
+    float3 painted=reachAir(outputColour*shadeFoot(p),p);
+    if(leaf==130||leaf==131||leaf==58)
+        painted+=lunarBloom(p,c,leaf==130?1.-smoothstep(.05,.67,i.tex.y):.73)*saturate(1.-distance(p,GetCameraPositionWS())*.021);
+    return half4(painted,1.);
 }
 #endif

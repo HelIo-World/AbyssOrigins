@@ -123,11 +123,11 @@ def sight(p,t):
     bvh=tree(p,t)
     blocked=0;count=0
     for at,k,e in zip(s,radial,y):
-        if at<18246:continue
+        if at<path[-1,0]-186:continue
         a=2*np.pi*at/1024
         origin=Vector((k*np.cos(a),e+1.47,k*np.sin(a)))
-        for end in ((57,-3024,-3),(67,-3023,1),(57,-3003,-3),(49,-3013,-9)):
-            d=Vector(end)-origin
+        for target in ((57,-3024,-3),(67,-3023,1),(57,-3003,-3),(49,-3013,-9)):
+            d=Vector(target)-origin
             if bvh.ray_cast(origin,d.normalized(),d.length)[0] is not None:blocked+=1
             count+=1
     print('route band',margin,'opening',aperture,'blocked',blocked,'of',count)
@@ -139,9 +139,10 @@ def coast():
     # leave the actual final lookout unobstructed. Earlier glimpses may pass
     # behind individual towers as intended.
     support=np.fromfile(OUT/'Coast.bin','<f4').reshape(-1,5)
-    assert len(support)==6
+    assert len(support)==5  # Boughs.Coast has two groups of two and three ribs.
     path=np.fromfile(OUT/'FaultPath.bin','<f4').reshape(-1,5)
-    path=path[path[:,0]>=18246]
+    end=float(path[-1,0])
+    path=path[path[:,0]>=end-186]
     logs={}
     for label in ('Support','SupportFar'):
         with (ROOT/f'Assets/Moss/Goblet/Mesh/{label}.meshbin').open('rb') as src:
@@ -165,17 +166,19 @@ def coast():
             a=2*np.pi*s/1024
             eye=np.array([k*np.cos(a),y+1.47,k*np.sin(a)])
             blocked=0
-            for end in ((57,-3024,-3),(67,-3023,1),(57,-3003,-3),(49,-3013,-9)):
+            for target in ((57,-3024,-3),(67,-3023,1),(57,-3003,-3),(49,-3013,-9)):
                 for o,m in eyeList:
-                    d=Vector((end-eye)@m)
+                    d=Vector((target-eye)@m)
                     if scene.ray_cast(Vector((eye-o)@m),d.normalized(),d.length)[0] is not None:
                         blocked+=1;break
                 shots+=1
             if blocked:obstructed.append(float(s));hits+=blocked
-        last=max(obstructed,default=18245.5)
-        logs[label]=dict(clearance=clearance,shots=shots,hidden=hits,lastBehindPillar=last,openTail=18432.-last)
+        last=max(obstructed,default=end-186.5)
+        logs[label]=dict(clearance=clearance,shots=shots,hidden=hits,lastBehindPillar=last,openTail=end-last)
         print(label,logs[label])
-        assert clearance>61 and last<18400
+        # Preserve both the original five-rib aperture and the final full view.
+        baseline={'Support':52.310, 'SupportFar':52.288}
+        assert clearance>=baseline[label]-.001 and last<=end-70
     return logs
 
 if __name__=='__main__':

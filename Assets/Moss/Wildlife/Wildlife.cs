@@ -130,6 +130,7 @@ public sealed partial class Wildlife : IDisposable {
                 shift=sign*lot.R(k+1,1.92f,Min(7.63f,(sign>0?strip.h:strip.l)-span-.38f));
             }
             if(Abs(shift)<1.62f||Abs(chain-Ford)<18||Abs(chain-Hut)<44||Abs(chain-Bath)<10&&shift>3.5f)continue;
+            if(kind==Bear&&!Mycelium(chain,5))continue;
             var where=Zone(chain);
             if(where!=2&&where!=3&&where!=8||big&&where!=2)continue;
             var point=Surface(chain,shift);
@@ -162,16 +163,16 @@ public sealed partial class Wildlife : IDisposable {
         int at=cell*Step+16;
         int band=Zone(at);
         if(band!=2&&band!=3&&band!=8)return;
-        if(at>11560||Abs(at-Ford)<49||Abs(at-Hut)<88||Abs(at-Bath)<48||Abs(at-Acid)<66||
+        if(at>Bones+244||Abs(at-Ford)<49||Abs(at-Hut)<88||Abs(at-Bath)<48||Abs(at-Acid)<66||
            Abs(at-Glass)<40||Abs(at-Cave)<257||Abs(at-Eggs)<41)return;
         for(int i=0;i<Book.Length;i++)if(Abs(Book[i].s-at)<37)return;
         int id=510000+cell*16;
         DrawLot pick=new(id);
-        bool wet=at>682&&at<5310&&band==2;
+        bool wet=at>682&&at<Ore+14&&band==2;
         float dice=pick.U(1);
         if(wet&&dice<.083f){
             Pocket(Piercer,id,at,pick.R(3,-6,6),pick.U(4)<.48?-3.3f:3.9f,1.31f);
-        }else if(dice<(band==3?.65f:band==8?.161f:.303f)){
+        }else if(Mycelium(at)&&dice<.52f){
             float dir=pick.U(5)<.5f?-1f:1f;
             if(Pocket(Bear,id,at,pick.R(7,-6,6),dir*pick.R(9,2.9f,6.31f),1.24f)&&pick.U(14)<.29f)
                 Pocket(Bear,id+1,at,-7,-dir*3.74f,1.15f);
@@ -187,15 +188,8 @@ public sealed partial class Wildlife : IDisposable {
         Visit(3,Bear,4.89f,-3.34f,1.28f);
         Visit(4,Piercer,6.32f,-3.31f,1.23f);
         Visit(5,Piercer,6.35f,-3.97f,1.51f);
-        Visit(6,Bear,5.31f,-2.75f,.97f);
-        Visit(7,Bear,3.92f,2.57f,1.07f);
-        Visit(7,Bear,-4.56f,2.33f,.945f,.654f);
-        Visit(9,Bear,5.82f,4.48f,1.23f,.793f);
         Visit(12,Piercer,5.95f,-3.93f,1.41f,.663f);
-        Visit(13,Bear,4.43f,3.44f,1.06f,.604f);
-        Visit(18,Bear,5.16f,-4.43f,1.32f,.833f);
         Visit(19,Bear,6.2f,2.65f,1.37f);
-        Visit(20,Bear,5.8f,-3.51f,1.186f,.671f);
     }
     void Blossom(int id,Vector3 p,int members){
         var colony=new DrawLot(id);
@@ -221,13 +215,15 @@ public sealed partial class Wildlife : IDisposable {
         for(int i=0;i<5;i++){
             int k=8*i;
             int id=860000+cell*64+k;
-            float chain=s+lay.R(k,-15,15);
+            // Leave room for the flowers' roost radius, wingbeat and startle drift
+            // on the first and last cell, including at the inside of a bend.
+            float chain=s+lay.R(k,Max(-15,GardenStart+3-s),Min(15,GardenEnd-3-s));
             float side=i<2?-1:1;
             var strip=Cross(chain);
             float space=side>0?strip.h:strip.l;
             if(space<3.06f||lay.U(k+1)<.393f)continue;
             float u=side*lay.R(k+2,2.3f,Min(11,space-.8f));
-            if(Abs(chain-Field)<8||Abs(chain-7280)<7)continue;
+            if(Abs(chain-Field)<8||Abs(chain-PetalGate)<7)continue;
             Blossom(id,Surface(chain,u),lay.Pick(k+3,3)+2);
         }
     }
@@ -258,13 +254,20 @@ public sealed partial class Wildlife : IDisposable {
             var key=new DrawLot(9412);
             Aerie(9412,Hammer,Square(376,-42.7f,-5.1f),Along(376),28.1f,10.3f,-2.97f,key.Pick(7,2)+2,1.11f);
         }
+        // Warm updrafts by the thermal pool. Birds skirt the void,
+        // outside the canopy, instead of another ground patrol by the bath.
+        if(Abs(at-Bath)<133){
+            var flight=new DrawLot(9536);
+            Aerie(9536,Hammer,Square(Bath,-48.5f,5.7f)+Vector3.up*8.7f,
+                Along(Bath),16.8f,7.7f,flight.R(3,-PI,PI),2+flight.Pick(7,2),.79f);
+        }
         // The paths here pass inside the goblet belt and above the
         // terraces. No bird is generated inside the sealed crystal hall.
-        for(int i=Max(0,tile/9-1);i<=Min(59,tile/9+1);i++){
+        for(int i=Max(0,tile/9-1);i<=Min((Cells-1)/9,tile/9+1);i++){
             int id=70000+i*10;
             var dice=new DrawLot(id);
             int station=i*288+119+dice.Pick(11,52);
-            if(station<582||station>17100||Abs(station-Cave)<274||Abs(station-Hut)<142||
+            if(station<582||station>FrostRib+109||Abs(station-Cave)<274||Abs(station-Hut)<142||
                Abs(station-at)>205||dice.U(0)<.238f)continue;
             float high=9000-Depth(station)+dice.R(3,-13,13);
             var center=Out(station)*dice.R(5,58,82)+Vector3.up*high;
@@ -297,7 +300,7 @@ public sealed partial class Wildlife : IDisposable {
             Blossom(42511,Surface(Field+1,-7.46f),2+shoal.Pick(4,2));
             Blossom(42521,Surface(Field+6,4.46f),3);
         }
-        if(Abs(7280-tile*Step)<60)Blossom(42601,Surface(7283,-3.97f),3+shoal.Pick(6,2));
+        if(Abs(PetalGate-tile*Step)<60)Blossom(42601,Surface(PetalGate+3,-3.97f),3+shoal.Pick(6,2));
         if(Field>=from&&Field<=to)Brook(BrookField.X);
         if(Ford>=from&&Ford<=to){
             var lake=Square(Ford,0,-.004f);

@@ -144,11 +144,12 @@ public sealed class Boughs {
     }
     public readonly List<Plant> plants=new(48);
     readonly List<Root> roots=new(22);
-    readonly int cell;
+    readonly int cell,pattern;
     int seed;
     public Boughs(int n){
         cell=n;
-        seed=n*1031+1781;
+        pattern=ArtCell(n);
+        seed=pattern*1031+1781;
         if(Owns(Hut))HomePlace();
         if(Owns(Bath)){
             Place("Spring",BathOrigin,Yaw(Bath)+90,1,true);
@@ -182,6 +183,7 @@ public sealed class Boughs {
         if(Abs(n*Step-Cave)<=Step)CrystalBank();
         Footings();
         Post();
+        Colonies();
     }
     bool Owns(float u)=>u>=cell*Step&&u<(cell+1)*Step;
     float Dice()=>Random01(++seed,127463);
@@ -262,7 +264,19 @@ public sealed class Boughs {
         var f=Cross(q);float u=Sqrt(v.x*v.x+v.z*v.z)-f.r;
         v.y=Rise(q,u,f);return v;
     }
+    // Resolve the final seat before creating either the render instance
+    // or its collision root. A cluster may reach over the next plot.
+    static string Native(string id,float s){
+        if(MineralOnly(s))return id switch{
+            "Lichen"=>"Slate","Crystal" or "Slate"=>id,_=>null
+        };
+        if(id=="Glow")return Understory(s);
+        if(id=="Spore"&&!Mycelium(s,3))return Understory(s);
+        return id;
+    }
     void Place(string id,Vector3 p,float yaw,float scale,bool special=false){
+        id=Native(id,At(p.x,p.z,cell*Step+Step*.5f));
+        if(id==null)return;
         Plant item=new(id,p,yaw,scale,special);
         plants.Add(item);
         Register(item);
@@ -279,7 +293,7 @@ public sealed class Boughs {
         // trunk and allow side growth in either direction. The made objects,
         // spring, aperture, waterline and fossil whorls keep their handedness.
         if(p.name is "Elder" or "Vault" or "Spiral" or "Crystal" or "Crooked" or
-           "Chute" or "Lichen" or "Slate" or "Fern" or "Coil" or "Spore" or "Glow"){
+           "Chute" or "Lichen" or "Slate" or "Fern" or "Coil" or "Spore" or "Glow" or "Dewbell" or "Emberpod" or "Nightspray" or "Saltstar"){
             int key=RoundToInt(p.p.x*113)+RoundToInt(p.p.z*109)*8191;
             if(Random01(key,313)<.5f){m.m00=-m.m00;m.m20=-m.m20;}
             float bias=Random01(key,849);
@@ -308,7 +322,7 @@ public sealed class Boughs {
             "Crooked" or "Spiral" or "Chute"=>1.76f,
             "Elder"=>1.61f,"Slate" or "Lichen" or "Crystal"=>1.27f,
             "Tide"=>2.21f,"Spore"=>.74f,
-            "Fern" or "Glow" or "Fortitude" or "Coil"=>.27f,
+            "Dewbell" or "Emberpod" or "Nightspray" or "Saltstar" or "Fern" or "Glow" or "Fortitude" or "Coil"=>.27f,
             _=>0f
         };
         if(radius>0){
@@ -323,6 +337,7 @@ public sealed class Boughs {
     // Maintain the same secondary order as Dress without changing primary
     // indices used by the bank layout. Solid offshoots also stop the motor.
     internal readonly List<Plant> satellites=new(5);
+    public IReadOnlyList<Plant> Details=>satellites;
     void Footings(){
         int start=cell*Step;
         var items=plants;
@@ -330,14 +345,14 @@ public sealed class Boughs {
         for(int j=0;j<items.Count;j++){
             var k=items[j];
             if(k.name is not ("Crooked" or "Spiral" or "Chute" or "Slate" or "Fossil" or "Wave"))continue;
-            if(!k.anchor&&Random01(j+start,4271)>.37f)continue;
+            if(!k.anchor&&Random01(j+pattern*Step,4271)>.37f)continue;
             float s=At(k.p.x,k.p.z,start+16);
             var r=Cross(s);
             float u=Sqrt(k.p.x*k.p.x+k.p.z*k.p.z)-r.r;
             bool ice=band==6||band>=9;
             int count=k.anchor?3:1;
             for(int i=0;i<count;i++){
-                int key=start+j*97+i*13;
+                int key=pattern*Step+j*97+i*13;
                 float phase=Random01(key,881)*1.66f-.83f;
                 float radius=k.name switch {
                     "Wave"=>4.84f,"Fossil"=>4.32f,"Chute"=>3.3f,
@@ -351,11 +366,11 @@ public sealed class Boughs {
                 float width=Sqrt(p.x*p.x+p.z*p.z)-t0.r;
                 if(Abs(width)<2.12f||width>t0.h-.6f||width<.6f-t0.l)continue;
                 string id=ice?(i==1?"Slate":"Crystal"):
-                    band==5?(j%3==0?"Crystal":"Glow"):
+                    MineralOnly(t)?(j%3==0?"Crystal":"Slate"):
                     k.name=="Fossil"||k.name=="Wave"?(i==0?"Lichen":"Fern"):"Fern";
                 float dim=(id=="Crystal"?.158f:id=="Slate"||id=="Lichen"?.26f:.51f)
                          *(.82f+.52f*Random01(key,653))*Min(1.22f,k.size);
-                p.y=Rise(t,width,t0)-(id=="Fern"||id=="Glow"?.028f:.29f)*dim;
+                p.y=Rise(t,width,t0)-(id=="Fern"?.028f:.29f)*dim;
                 var member=new Plant(id,p,k.yaw+Random01(key,1375)*126-63,dim);
                 satellites.Add(member);Register(member);
             }
@@ -406,26 +421,26 @@ public sealed class Boughs {
         }
         // The exposed tips of two buried ice beds reappear beyond a wind
         // hollow. Keep the outlook itself low and the spray clear.
-        if(cell*Step>17920){
-            Toe(18078,"Slate",-2.4f,6.37f,.91f,-34,.62f);
-            Toe(18078,"Crystal",1.27f,3.23f,.79f,19,.47f);
-            Toe(18078,"Slate",2.38f,1.87f,.42f,-37,.51f);
-            Toe(18078,"Crystal",4.43f,-3.62f,.41f,31,.62f);
-            Toe(18078,"Crystal",6.18f,-6.18f,1.14f,28,.61f);
-            Toe(18078,"Chute",12.61f,-8.71f,.63f,51,.88f);
-            Toe(18248,"Slate",-10.3f,-6.88f,.62f,-32,.41f);
-            Toe(18248,"Crystal",-8.71f,-4.8f,.79f,43,.59f);
-            Toe(18248,"Slate",-6.58f,-3.44f,.29f,108,.54f);
-            Toe(18248,"Crystal",7.72f,2.29f,.35f,19,.55f);
-            Toe(18248,"Slate",8.31f,4.99f,.84f,101,.54f);
-            Toe(18248,"Crystal",11.33f,6.21f,.79f,15,.49f);
+        if(cell*Step>Length-512){
+            Toe(SeaLip-170,"Slate",-2.4f,6.37f,.91f,-34,.62f);
+            Toe(SeaLip-170,"Crystal",1.27f,3.23f,.79f,19,.47f);
+            Toe(SeaLip-170,"Slate",2.38f,1.87f,.42f,-37,.51f);
+            Toe(SeaLip-170,"Crystal",4.43f,-3.62f,.41f,31,.62f);
+            Toe(SeaLip-170,"Crystal",6.18f,-6.18f,1.14f,28,.61f);
+            Toe(SeaLip-170,"Chute",12.61f,-8.71f,.63f,51,.88f);
+            Toe(SeaLip,"Slate",-10.3f,-6.88f,.62f,-32,.41f);
+            Toe(SeaLip,"Crystal",-8.71f,-4.8f,.79f,43,.59f);
+            Toe(SeaLip,"Slate",-6.58f,-3.44f,.29f,108,.54f);
+            Toe(SeaLip,"Crystal",7.72f,2.29f,.35f,19,.55f);
+            Toe(SeaLip,"Slate",8.31f,4.99f,.84f,101,.54f);
+            Toe(SeaLip,"Crystal",11.33f,6.21f,.79f,15,.49f);
             Toe(Length,"Slate",-23.24f,-5.61f,.74f,119,.52f);
             Toe(Length,"Crystal",-22.51f,-4.17f,.36f,-16,.55f);
             Toe(Length,"Slate",-11.18f,-6.41f,.33f,97,.35f);
         }
-        if(Abs(cell*Step+16-13824)<51||Abs(cell*Step+16-16896)<51||Abs(cell*Step+16-Jets)<51){
-            bool north=cell*Step>16000;
-            int at=north?16896:cell*Step>14500?Jets:13824;
+        if(Abs(cell*Step+16-Curtain)<51||Abs(cell*Step+16-FrostRib)<51||Abs(cell*Step+16-Jets)<51){
+            bool north=cell*Step>(Jets+FrostRib)/2;
+            int at=north?FrostRib:cell*Step>(Curtain+Jets)/2?Jets:Curtain;
             bool steam=at==Jets;
             float sign=steam?-1:1;
             Toe(at,"Slate",-16.38f,3.73f*sign,1.04f,106,.62f);
@@ -460,6 +475,24 @@ public sealed class Boughs {
         Bank("Fortitude",-14.67f,-3.57f,.95f,40,.095f);
         Bank("Coil",-13.68f,-3.36f,.31f,179,.03f);
         Bank("Lichen",-19.4f,6.2f,1.47f,18,.4f);
+
+        // Weathered ledges breaking out of the broken rim, with scattered
+        // greens between the toes. Leave the broad west saddle open.
+        Bank("Slate",-26.7f,11.2f,1.094f,34,.984f);
+        Bank("Lichen",-28.7f,10.39f,1.05f,111,.84f);
+        Bank("Lichen",-29.58f,8.76f,.62f,-33,.59f);
+        Bank("Fern",-29.84f,7.87f,.47f,125,.07f);
+        Bank("Dewbell",-30.07f,8.29f,.44f,-17,.065f);
+        Bank("Coil",-30.33f,9.69f,.42f,20,.06f);
+        Bank("Lichen",-26.61f,17.63f,.91f,23,.76f);
+        Bank("Slate",-28.42f,16.45f,.76f,72,1.04f);
+        Bank("Fern",-28.72f,15.37f,.59f,57,.093f);
+        Bank("Lichen",-27.36f,-14.63f,1.084f,-39,.92f);
+        Bank("Slate",-28.52f,-15.98f,.74f,133,.97f);
+        Bank("Lichen",-30.02f,-16.22f,.59f,101,.76f);
+        Bank("Fern",-29.72f,-14.97f,.56f,100,.064f);
+        Bank("Dewbell",-29.19f,-14.04f,.51f,166,.062f);
+        Bank("Slate",-24.74f,-18.79f,.91f,197,.976f);
     }
     void Massif(int s,string key,float stride,float offset){
         bool amber=key=="Fossil";
@@ -505,25 +538,66 @@ public sealed class Boughs {
         int start=cell*Step,stop=Closest(start+16),j=ShelfAt(start+16);
         bool near=Owns(Book[stop].s)&&stop is 1 or 7 or 8 or 10 or 14 or 16 or 23 or 25;
         bool fork=j>=0&&Owns(Abs(Shelves[j]))&&Random01(j,231)<.39f;
-        if(!near&&!fork&&Random01(cell,455)>.092f)return;
-        float s=near?Book[stop].s+5+8*Random01(stop,42):fork?Abs(Shelves[j])-5:start+4+23*Random01(cell,47);
+        if(!near&&!fork&&Random01(pattern,455)>.092f)return;
+        float s=near?Book[stop].s+5+8*Random01(stop,42):fork?Abs(Shelves[j])-5:start+4+23*Random01(pattern,47);
         if(s<34||Abs(s-Ford)<15||s>=Length-17||Abs(s-Field)<60||Abs(s-Hut)<8)return;
-        float side=fork?Sign(Shelves[j]):(Random01(cell,512)>.54f?-1:1);
+        float side=fork?Sign(Shelves[j]):(Random01(pattern,512)>.54f?-1:1);
         if(stop==Home||stop==7||stop==11||stop==23)side=-1;
-        float k=(near?.78f:.84f)*(.76f+.49f*Random01(cell,187));
+        float k=(near?.78f:.84f)*(.76f+.49f*Random01(pattern,187));
         for(int m=0;m<5;m++){
-            float t=s+4*Random01(cell,m+432)-2;
-            float u=side*(1.73f+Random01(cell,m+147)*3.18f);
+            float t=s+4*Random01(pattern,m+432)-2;
+            float u=side*(1.73f+Random01(pattern,m+147)*3.18f);
             var a=Cross(t);
             if(u>a.h-.6f||u<.6f-a.l||Abs(a.pocket)>.1f)continue;
             var p=Surface(t,u);
             if(Space(p.x,p.z,1)<.41f)continue;
             var dir=Surface(t+3.3f)-Surface(t-1.1f);
-            post=new Plant(near?"Pilgrim":"Cairn",p,Atan2(dir.x,dir.z)*Rad2Deg+(Random01(cell,11)-.5f)*39,k);
+            post=new Plant(near?"Pilgrim":"Cairn",p,Atan2(dir.x,dir.z)*Rad2Deg+(Random01(pattern,11)-.5f)*39,k);
             return;
         }
     }
 
+    // Each family has a characteristic place and habit. Use separate
+    // deterministic seeds so adjusting a bed never moves a route marker.
+    void Colonies(){
+        int start=cell*Step;
+        void Cluster(float s,float u,float scale,int key,int count){
+            string species=Understory(s);
+            if(species==null||species=="Fortitude")return;
+            for(int j=0;j<count;j++){
+                float a=j*2.4f+Random01(key,52)*6.28f;
+                float r=j==0?0:.48f+j*.143f;
+                float at=s+r*Cos(a),side=u+.69f*r*Sin(a);
+                var bank=Cross(at);
+                if(Abs(side)<1.31f||side<.52f-bank.l||side>bank.h-.52f||Understory(at)!=species)continue;
+                var p=Surface(at,side);
+                if(Hits(p+Vector3.up*.19f,.17f))continue;
+                float k=scale*(j==0?1:.46f+.39f*Random01(key,j+73));
+                Place(species,p-Vector3.up*.016f*k,Random01(key,j+35)*360,k);
+            }
+        }
+        if(Owns(Plates))Seed("Spore",Plates+5.41f,4.84f,.91f,72,.097f);
+        if(Owns(Hanging))Seed("Spore",Hanging+2.31f,-5.81f,.78f,-36,.111f);
+        void Stand(float at,float u,float size){
+            if(Owns(at))Cluster(at,u,size,RoundToInt(at*29),5);
+        }
+        Stand(Bath+2.7f,3.26f,1.22f);
+        Stand(Bath-3.4f,4.93f,.98f);
+        Stand(Plates+1.74f,2.91f,.95f);
+        Stand(Spikes+3.33f,-3.51f,1.08f);
+        Stand(Waves+2.8f,-2.64f,1.29f);
+        Stand(Glass+1.61f,2.93f,1.16f);
+        Stand(Hanging-3.62f,3.78f,.84f);
+        Stand(Bones-1.46f,-3.31f,1.22f);
+        int key=cell*617+703;
+        if(Random01(key,43)<.59f){
+            float t=start+2+27*Random01(key,21);
+            if(!Reserved(t)&&Abs(t-Acid)>32&&Abs(t-Hut)>63){
+                float u=(Random01(key,57)>.5f?1:-1)*(2.37f+Random01(key,34)*2.06f);
+                Cluster(t,u,.72f+.34f*Random01(key,6),key,3+(int)(Random01(key,16)*4));
+            }
+        }
+    }
     void Perches(){
         int j=ShelfAt(cell*Step+16);
         if(j<0)return;
@@ -541,13 +615,13 @@ public sealed class Boughs {
             Place(genus,Surface(t,arm*drift)-Vector3.up*bury*scale,yaw+spin,scale,true);
         }
         float minWidth(float t)=>arm>0?Cross(t).h:Cross(t).l;
-        bool cold=s>13700||s==7032;
+        bool cold=s>Curtain-68||j==9;
         (string a,string b)=j switch {
             0=>("Chute","Slate"),
             1 or 3=>("Elder","Fossil"),
             2=>("Coil","Lichen"),
             4 or 6=>("Wave","Elder"),
-            5=>("Spore","Coil"),
+            5=>("Lichen","Coil"),
             7 or 8=>("Fossil","Crystal"),
             9=>("Spiral","Slate"),
             10 or 11=>("Elder","Coil"),
@@ -572,7 +646,7 @@ public sealed class Boughs {
             float where=echo<.69f?along+lean*3.93f:-lean*(b=="Fossil"?11.85f:7.65f);
             PlantAt(b,where,u*(.33f+Random01(s,833)*.49f),.36f+Random01(s,893)*.52f,-38+twist,.4f);
         }
-        bool crag=cold||s<350||s>10700||s>5500&&s<6520;
+        bool crag=cold||s<350||s>Bones-186||s>Cave-273&&s<ColdStart;
         int count=3+(int)(Random01(s,498)*8);
         for(int m=0;m<count;m++){
             float k=Random01(s,m+90),r=Random01(s,m+798);
@@ -611,17 +685,17 @@ public sealed class Boughs {
             Place("Fern",P(3.8f,-9.29f),a+103,.74f);
             Place("Glow",P(3.35f,-8.97f),a+59,.51f);
         }
-        if(Owns(7280)){
+        if(Owns(PetalGate)){
             // Flowers spill through the old trunks to the rim.
-            Place("Vault",Surface(7280,-8.9f)-Vector3.up*.21f,Yaw(7280)-94,1.46f,true);
-            Place("Elder",Surface(7296,7)-Vector3.up*.23f,Yaw(7296)+43,1.19f,true);
+            Place("Vault",Surface(PetalGate,-8.9f)-Vector3.up*.21f,Yaw(PetalGate)-94,1.46f,true);
+            Place("Elder",Surface(PetalGate+16,7)-Vector3.up*.23f,Yaw(PetalGate+16)+43,1.19f,true);
         }
-        if(Owns(10048)){
+        if(Owns(Hanging)){
             // A short, asymmetric canopy bridges the upright stone forest.
-            Seed("Vault",10051,-.46f,1.34f,Yaw(10051)+14,.176f,true);
-            Seed("Elder",10062,-6.83f,1.18f,Yaw(10062)-61,.29f,true);
-            Seed("Lichen",10059,-3.96f,1.16f,Yaw(10059)+113,.29f);
-            Seed("Vault",10078,2.06f,.97f,Yaw(10078)-37,.23f,true);
+            Seed("Vault",Hanging+3,-.46f,1.34f,Yaw(Hanging+3)+14,.176f,true);
+            Seed("Elder",Hanging+14,-6.83f,1.18f,Yaw(Hanging+14)-61,.29f,true);
+            Seed("Lichen",Hanging+11,-3.96f,1.16f,Yaw(Hanging+11)+113,.29f);
+            Seed("Vault",Hanging+30,2.06f,.97f,Yaw(Hanging+30)-37,.23f,true);
         }
     }
     void Coast(){
@@ -696,34 +770,18 @@ public sealed class Boughs {
     // Low crystal fans and a few larger shoulders from the cavern floor.
     // Register these with movement and shading in a single pass.
     void CrystalBank(){
-        void Add(float ds,float u,float k,float yaw){
-            float s=Cave+ds;
-            if(!Owns(s))return;
-            Place("Crystal",Surface(s,u)-Vector3.up*(k*.194f),Yaw(s)+yaw,k,false);
+        foreach(var a in Geodes){
+            float s=Cave+a.ds;
+            if(Owns(s))Place("Crystal",Surface(s,a.u)-Vector3.up*(a.size*.194f),Yaw(s)+a.turn,a.size,false);
         }
-        Add(-18.31f,4.92f,.47f,142);
-        Add(-17.17f,4.56f,.177f,-75);
-        Add(-8.11f,-4.69f,.321f,57);
-        Add(-6.87f,-4.24f,.189f,10);
-        Add(1.58f,-3.7f,.372f,103);
-        Add(2.06f,-3.07f,.136f,156);
-        Add(2.74f,-4.34f,.217f,-161);
-        Add(3.63f,3.94f,.238f,-23);
-        Add(4.16f,3.45f,.129f,41);
-        Add(5.12f,4.27f,.163f,179);
-        Add(8.98f,-5.31f,.294f,-111);
-        Add(10.72f,-5.94f,.55f,-93);
-        Add(11.39f,-4.72f,.135f,-50);
-        Add(17.57f,3.77f,.182f,-141);
-        Add(18.83f,4.58f,.29f,39);
-        Add(25.99f,-6.87f,.316f,89);
     }
-
 
     // Solid placement follows the same tilted, embedded mesh and layered
     // footprint as the camera and motor. Leave a body-width of slack through
     // bends, rather than excluding a fixed fraction of each bank.
     bool Seed(string kind,float s,float u,float size,float yaw,float bury,bool key=false){
+        kind=Native(kind,s);
+        if(kind==null)return false;
         var f=Cross(s);
         if(u<.34f-f.l||u>f.h-.34f)return false;
         if(f.pocket*Sign(u)>.17f)return false;
@@ -748,7 +806,7 @@ public sealed class Boughs {
     static bool Reserved(float s){
         return s<24||Abs(s-Hut)<40||Abs(s-Bath)<17||Abs(s-Ford)<15||Abs(s-Field)<46||
             Abs(s-376)<13||Abs(s-Eggs)<13||Abs(s-Spikes)<16||Abs(s-Plates)<26||
-            Abs(s-18248)<11||s>Length-32;
+            Abs(s-SeaLip)<11||s>Length-32;
     }
     // Inside bends catch an irregular fan of scree or a colony of plants.
     // The largest root may sit right on the old, unbent centreline. Trailing
@@ -806,7 +864,7 @@ public sealed class Boughs {
     // A mature canopy needs space. Comparing fixed priorities rather than
     // loaded neighbours keeps the same opening when arriving from either side.
     static bool ArchClearing(int cell){
-        static uint Priority(int i)=>Mix(unchecked((uint)(i*16777619+78)));
+        static uint Priority(int i)=>Mix(unchecked((uint)(ArtCell(i)*16777619+78)));
         uint key=Priority(cell);
         if(key>.08f*uint.MaxValue)return false;
         for(int i=cell-4;i<=cell+4;i++)
@@ -818,15 +876,15 @@ public sealed class Boughs {
         int band=Zone(start+16);
         // Broken belts of mature growth. Seed output varies with habitat, not
         // with the sector index or the order in which the player approaches.
-        float density=Fade(-.7f,.74f,Noise(start*.025f,71.37f));
+        float density=Fade(-.7f,.74f,Noise(pattern*Step*.025f,71.37f));
         int amount=(int)((.53f+.96f*density)*(band switch{
             1=>11,2=>22,3=>18,5=>17,6=>11,7=>12,8=>13,_=>10}));
         for(int i=0;i<amount;i++){
             float s=start+Dice()*Step;
             if(s<22||Abs(s-Hut)<39||Abs(s-Bath)<16||Abs(s-Ford)<14||Abs(s-Glass)<21)continue;
             var a=Cross(s);
-            bool outer=Dice()<.54f+.28f*Noise(.023f*s,71.74f);
-            if(!outer&&(Abs(s-18248)<12||s>Length-31||Abs(s-376)<12||Abs(s-Eggs)<10||Abs(s-Spikes)<15||Abs(s-Plates)<29))continue;
+            bool outer=Dice()<.54f+.28f*Noise(.023f*(s+(pattern-n)*Step),71.74f);
+            if(!outer&&(Abs(s-SeaLip)<12||s>Length-31||Abs(s-376)<12||Abs(s-Eggs)<10||Abs(s-Spikes)<15||Abs(s-Plates)<29))continue;
             if(outer&&(Abs(s-Acid)<19||Abs(s-Jets)<16||Abs(s-Waves)<32||Abs(s-Ore)<25||s>Length-62))continue;
             float side=outer?1:-1;
             float limit=outer?a.h:a.l;
@@ -839,16 +897,16 @@ public sealed class Boughs {
                 case 1:id=r<.61f?"Slate":r<.85f?"Chute":"Coil";break;
                 case 2:case 3:
                     id=r<.115f?"Elder":r<.18f?"Spore":r<.262f?"Coil":r<.46f?"Lichen":r<.56f?"Glow":r<.63f?"Fortitude":"Fern";break;
-                case 5:id=r<.56f?"Crystal":r<.88f?"Slate":"Glow";break;
+                case 5:id=r<.62f?"Crystal":"Slate";break;
                 case 6:id=r<.23f?"Spiral":r<.57f?"Crystal":"Slate";break;
                 case 7:
                     if(Abs(s-Field)<49&&(!outer||u<6))continue;
                     id=r<.32f?"Lichen":r<.485f?"Elder":r<.575f?"Coil":"Fortitude";break;
                 case 8:id=r<.46f?"Crooked":r<.67f?"Slate":r<.8f?"Elder":"Fern";break;
                 case 9:
-                    if(Abs(s-16896)<37||Abs(s-13824)<35){
+                    if(Abs(s-FrostRib)<37||Abs(s-Curtain)<35){
                         if(u>5.5f||r<.21f)continue;
-                        id=s>16000?"Crystal":"Slate";
+                        id=s>(Jets+FrostRib)/2?"Crystal":"Slate";
                         dim*=.58f;
                         break;
                     }
@@ -878,7 +936,7 @@ public sealed class Boughs {
         if((band==2||band==7||band==8)&&ArchClearing(n)){
             float sink=.271f+.05f*Dice();
             float s=start+4+24*Dice();
-            if(Abs(s-Hut)<135||Abs(s-7280)<135||Abs(s-10051)<135)return;
+            if(Abs(s-Hut)<135||Abs(s-PetalGate)<135||Abs(s-(Hanging+3))<135)return;
             if(!Reserved(s)&&ShelfAt(s)<0&&Abs(s-Book[Closest(s)].s)>21&&Cross(s).l>7&&Cross(s).h>7)
                 Seed("Vault",s,Dice()*1.84f-.92f,1.01f+Dice()*.24f,Yaw(s)-21+42*Dice(),sink);
         }

@@ -12,9 +12,10 @@ sys.dont_write_bytecode=True
 root=Path(__file__).resolve().parents[2]
 proof=root/'Proof'
 assets=root/'Assets'/'Moss'/'Goblet'
-spec=(assets/'Editor'/'SiteLook.cs').read_text('utf-8-sig').split('string[]> Regions =')[1].split('};')[0]
+spec=(assets/'Editor'/'SiteLook.cs').read_text('utf-8-sig').split('string[]> GroupPlan()')[1].split('};')[0]
 regions={group:re.findall(r'"(\w+)"',items) for group,items in re.findall(r'\["(\w+)"\]\s*=\s*new\[\]\{([^}]+)\}',spec)}
-assert sum(map(len,regions.values()))==25
+library=(assets/'Editor'/'GobletBuild.cs').read_text('utf-8-sig').split('string[] Names =')[1].split('};')[0]
+assert sorted(item for members in regions.values() for item in members)==sorted(re.findall(r'"(\w+)"',library))
 tags=sys.argv[sys.argv.index('--')+1:]
 assert tags and all(re.fullmatch('[A-Za-z0-9_-]+',tag) for tag in tags)
 rooms={'Home':'front angle entry canopy kitchen footbridge'.split(),

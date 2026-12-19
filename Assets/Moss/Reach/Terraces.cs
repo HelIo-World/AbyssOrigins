@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 using Object=UnityEngine.Object;
+using static Descent;
 
 // The same streaming object is used in play and by the still-image survey.
 // The parent owns the whole local world. Mesh coordinates are world metres.
@@ -18,6 +19,9 @@ public sealed class Terraces : IDisposable {
         public readonly MeshRenderer surface;
         public readonly Mesh shape;
         public int faces;
+        public TerracesShape.Pebble[] feet=Array.Empty<TerracesShape.Pebble>();
+        public int contacts;
+        public bool current;
         public Rock previous;
         public float started;
         public Rock(Transform parent,Material mat){
@@ -46,6 +50,10 @@ public sealed class Terraces : IDisposable {
             },Flags);
             shape.bounds=box;
             faces=data.Nt/3;
+            current=true;
+            contacts=data.impressionCount;
+            if(feet.Length<contacts)Array.Resize(ref feet,contacts);
+            Array.Copy(data.impressions,feet,contacts);
             surface.shadowCastingMode=data.Level<2?ShadowCastingMode.On:ShadowCastingMode.Off;
             surface.enabled=true;
         }
@@ -72,6 +80,11 @@ public sealed class Terraces : IDisposable {
         this.lens=lens;
         material=Resources.Load<Material>("Reach/Bank");
         if(!material)throw new InvalidOperationException("Run TerraceBake.Build() to create the bank material.");
+        // Place habitat washes by the same landmarks as the footpath. Keep
+        // the texture coordinates in metres so grain size never changes.
+        Shader.SetGlobalVector("_BankUpper",new Vector4(Acid,Cave,Blue,PetalGate));
+        Shader.SetGlobalVector("_BankMiddle",new Vector4(Field,Hanging,SlateGorge,Curtain));
+        Shader.SetGlobalVector("_BankLower",new Vector4(Jets,FrostRib,SeaLip,Length));
         ridges=new GameObject("The Fourth • suspended terraces"){hideFlags=HideFlags.DontSave}.transform;
         ridges.SetParent(parent,false);
         try{
@@ -90,6 +103,17 @@ public sealed class Terraces : IDisposable {
             loader=new TerracesLoader(Accept,Return);
         }
         catch{Destroy(ridges.gameObject);throw;}
+    }
+    internal void Footprints(LeafShade atlas,Vector3 eye){
+        foreach(var rock in owned){
+            if(rock.faces==0||rock.contacts==0||!rock.current)continue;
+            if(rock.shape.bounds.SqrDistance(eye)>18*18)continue;
+            for(int i=0;i<rock.contacts;i++){
+                ref var item=ref rock.feet[i];
+                var f=item.foot;
+                atlas.Ellipse(f.x,f.y,f.z,f.w,item.dx,item.dz,2.2f);
+            }
+        }
     }
     Rock Rent(){
         if(spares.Count>0)return spares.Pop();
@@ -131,6 +155,7 @@ public sealed class Terraces : IDisposable {
         // strip until all of its samples have been handed to the new mesh.
         // Keep the outgoing caster until the colour, depth and shadow masks
         // agree. A distant level without a shadow now fades out of the atlas.
+        old.current=false;
         rock.previous=old;
         rock.started=clock;
         swapping.Add(rock);

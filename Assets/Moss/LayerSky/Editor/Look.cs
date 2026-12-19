@@ -130,22 +130,22 @@ public static partial class LayerSkyBuild {
                     case 0:Frame(1,0,0,.12f,61);break;
                     case 1:Frame(164,0,2.157f,1.89f,72);break;
                     case 2:Frame(1186,0,-1.003f,-.257f,71);break;
-                    case 3:Frame(2585,1,.11f,.27f,63);break;
-                    case 4:Frame(4632,0,-1.094f,-.073f,59);break;
-                    case 5:Frame(7680,17,.653f,.181f,69);break;
-                    case 6:Frame(10104,-1,1.15f,-.345f,66);break;
-                    case 7:Frame(13988,-1,-.43f,.137f,68);break;
-                    default:Frame(18286,-1,1.372f,-.139f,65);break;
+                    case 3:Frame(2265,1,.11f,.27f,63);break;
+                    case 4:Frame(3486,0,-1.094f,-.073f,59);break;
+                    case 5:Frame(5632,17,.653f,.181f,69);break;
+                    case 6:Frame(6933,-1,1.15f,-.345f,66);break;
+                    case 7:Frame(8938,-1,-.43f,.137f,68);break;
+                    default:Frame(11118,-1,1.372f,-.139f,65);break;
                 }
             },true);
             Plate.Print(camera,"faultDepth",738,494,2,3,i=>{
                 switch(i){
                     case 0:Frame(67,-4,2.678f,2.554f,64);break;
-                    case 1:Frame(3133,0,1.949f,-1.143f,72);break;
-                    case 2:Frame(5446,0,2.1f,.542f,72);break;
-                    case 3:Frame(10551,1,1.994f,-1.127f,63);break;
-                    case 4:Frame(18424,-3,0,0,65,true);break;
-                    default:Frame(18422,-2,-1.126f,-.077f,67,false,5);break;
+                    case 1:Frame(2589,0,1.949f,-1.143f,72);break;
+                    case 2:Frame(4059,0,2.1f,.542f,72);break;
+                    case 3:Frame(7132,1,1.994f,-1.127f,63);break;
+                    case 4:Frame(11256,-3,0,0,65,true);break;
+                    default:Frame(11254,-2,-1.126f,-.077f,67,false,5);break;
                 }
             },true);
             Debug.Log("ORIGIN wall look max "+largest+" tri "+batches+" draws");
@@ -211,27 +211,27 @@ public static partial class LayerSkyBuild {
             }
             Plate.Print(c,"lower",772,512,3,3,j=>{
                 switch(j){
-                    case 0:Path(10928,-167,61);break;
-                    case 1:Path(11344,22,71);break;
-                    case 2:Path(12188,-101,66);break;
-                    case 3:Path(13326,48,57);break;
-                    case 4:Path(14290,-76,62);break;
-                    case 5:Path(15744,94,66);break;
-                    case 6:Path(17163,-162,68);break;
-                    case 7:Path(18254,0,68,true);break;
-                    default:Path(18432,0,63,true);break;
+                    case 0:Path(7300,-167,61);break;
+                    case 1:Path(7546,22,71);break;
+                    case 2:Path(7943,-101,66);break;
+                    case 3:Path(8556,48,57);break;
+                    case 4:Path(9085,-76,62);break;
+                    case 5:Path(9827,94,66);break;
+                    case 6:Path(10524,-162,68);break;
+                    case 7:Path(11086,0,68,true);break;
+                    default:Path(11264,0,63,true);break;
                 }
             },true);
             Vector3[] land={new Vector3(-53,-1084,-27),new Vector3(-23,-983,51),
                 new Vector3(54,-1058,32),new Vector3(31,-1026,-47)};
             Plate.Print(c,"moorings",675,468,2,3,j=>{
-                if(j==4)Draw(18430,new Vector3(17,-3018,49),new Vector3(31,-3016,86),58);
-                else if(j==5)Draw(18430,new Vector3(92,-2954,-10),LayerSky.Narrows,76);
+                if(j==4)Draw(11262,new Vector3(17,-3018,49),new Vector3(31,-3016,86),58);
+                else if(j==5)Draw(11262,new Vector3(92,-2954,-10),LayerSky.Narrows,76);
                 else {
                     Vector3 t=land[j];
                     Vector3 outward=new Vector3(t.x,0,t.z).normalized;
                     Vector3 eye=t+outward*53+Vector3.up*10+Vector3.Cross(Vector3.up,outward)*11;
-                    Draw(11488,eye,t,62);
+                    Draw(7614,eye,t,62);
                 }
             },true);
             Debug.Log("ORIGIN connected roots peak "+deep+" tris, including fault "+max);

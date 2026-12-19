@@ -40,8 +40,9 @@ public sealed partial class GalleryWalk {
         return true;
     }
     public bool SelectHero(int k){
-        if(!FindSubject()||k<0||k>=Members)return false;
+        if(Pulling||!FindSubject()||k<0||k>=Members)return false;
         if(k==Hero)return true;
+        CancelSense();
         if(!EnsureGuest(k))return false;
         if(Team!=null){
             PassControl(k);
@@ -98,10 +99,12 @@ public sealed partial class GalleryWalk {
         RememberGuest();
     }
     void SaveParty(){
+        carried=Trip;
         ferry=guest;passenger=Hero;
         if(ferry)DontDestroyOnLoad(ferry.gameObject);
     }
     void RestoreParty(){
+        if(carried!=null){Trip=carried;carried=null;}
         if(!ferry)return;
         guests[passenger]=ferry;
         SceneManager.MoveGameObjectToScene(ferry.gameObject,gameObject.scene);

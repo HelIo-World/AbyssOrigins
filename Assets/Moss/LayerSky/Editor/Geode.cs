@@ -29,8 +29,9 @@ internal sealed partial class Geode {
         rng=new System.Random(147741+id*6722+kind*31637);
         if(kind==2){Lightwell();return;}
         if(!fine){Envelope();Buttresses();Bridges();}
-        else {Stitches();Tassels();}
+        else Stitches();
         Prisms();
+        if(!fine)MineralDrops();
         if(!fine&&Hollow.Shaft(id))RemoveOrphans();
     }
     // Where a through-cut passes the crown remove its unused centre knot.

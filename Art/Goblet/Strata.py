@@ -120,14 +120,14 @@ class Quarry(Sketch):
     def crystal(self):
         self.group='10 Fragmented foundation'
         rng=np.random.default_rng(622)
-        self.stone('Porphyry shelf',v(0.,-.251,.15),v(2.13,.562,1.71),'101c24','29463b',seed=8.,k=self.n(17,8))
+        self.stone('Porphyry shelf',v(0.,-.251,.15),v(2.13,.562,1.71),'101c24','304553',seed=8.,k=self.n(17,8))
         for i in range(self.n(36,10)):
             b=i*2.41
             t=arm(b)
             d=rng.uniform(.65,1.745)
             p=t*d+v(.08,.124,.141)
             r=rng.uniform(.123,.412)
-            self.stone('Loose shale',p,(r,.87*r,.96*r),'141d20','35513e',seed=i,k=self.n(8,5),lev=self.n(5,4),dip=.211)
+            self.stone('Loose shale',p,(r,.87*r,.96*r),'141d20','3e5161',seed=i,k=self.n(8,5),lev=self.n(5,4),dip=.211)
         if not self.far:
             for j in range(64):
                 a=j*2.399
@@ -137,14 +137,6 @@ class Quarry(Sketch):
                 d=rng.uniform(.109,.541)
                 tilt=rot_y(a)@rot_x(rng.uniform(.05,.61))@rot_z(.453*sin(a*8))
                 self.flake('Split slate',p,tilt,w,d,.137,'142033','365350',ROCK,a)
-            for j in range(333):
-                a=j*2.3999
-                root=arm(a)*rng.uniform(1.056,2.187)+UP*.099
-                h=rng.uniform(.097,.331)+.126*cos(a*8.49)
-                reach=.174*sin(3.277*j)
-                p=root+UP*max(.09,h)+arm(a)*reach
-                self.blade('Moss spire',root,p,rng.uniform(.012,.047),side(a+j*.59),'172623','587747',LEAF,
-                    bend=UP*.06,roll=.296,steps=3,cols=2,reach=.56,weight=.326)
         self.group='11 Dead crystal choir'
         cluster=[
             ((-.42,-.31,.54),(.611,6.09,.318),.543,JADE,False),
@@ -173,31 +165,16 @@ class Quarry(Sketch):
                 self.vein('Face',p+arm(d)*r+.174*UP,arm(d)*.164+UP*rng.uniform(.174,.563),
                           rr,JADE if j else CHALK,seed=j+i*.321,prongs=5,jewel=False)
         if self.far:return
-        self.group='13 Ochre lichen and spore branches'
+        self.group='13 Calcite faults'
         for i,a in enumerate((-.72,-.4,2.36,2.82,4.25)):
             rng=np.random.default_rng(785+i)
             p=1.69*arm(a)+.017*UP
-            self.stone('Weathered piece',p-.1*UP,(.583,.244,.516),'10232a','324f3e',seed=i)
-            for j in range(6):
-                angle=a+.23*sin(j*2.31)
-                h=.25+rng.uniform(.174,.912)
-                r=rng.uniform(.025,.069)
-                root=p+arm(angle)*rng.uniform(.11,.336)
-                tip=root+h*(UP+arm(angle)*.34)+.12*side(angle)
-                mid=mix(root,tip,.513)+.071*arm(angle-.84)
-                self.stroke('Ochre stem',[root,mid,tip],[r,.749*r,r*.2],'61372c',BARK,6,2)
-                for v0 in range(10):
-                    t=(v0+1)*.071+.263
-                    f=angle+v0*2.3996
-                    m=mix(root,tip,t)+.071*sin(pi*t)*arm(angle-.84)
-                    h2=r*rng.uniform(.66,2.139)
-                    q=m+h2*arm(f)+UP*h2*.69
-                    self.stroke('Oxide tip',[m,q],[h2*.337,h2*.201],'764735' if v0%4 else '8b5a37',BARK,5,1)
-            for j in range(8):
-                b=a-.147+.032*j
-                point0=arm(b)*rng.uniform(1.66,2.03)+UP*.081
-                q=point0+arm(b)*.162+UP*rng.uniform(.16,.46)
-                self.blade('Slategrass',point0,q,.062,side(b),'152d2c','466238',LEAF,bend=.102*UP,roll=.37,steps=5,cols=3)
+            self.stone('Weathered piece',p-.1*UP,(.583,.244,.516),'10232a','385161',seed=i)
+            for j in range(5):
+                q=p+side(a)*(.102*j-.19)+arm(a)*rng.uniform(.05,.22)
+                h=.24+rng.uniform(.01,.36)
+                self.vein('Cleaved calcite',q,(UP+arm(a)*.641)*h,.042+.012*j,
+                          CHALK if j%3==0 else INDIGO,broken=True,seed=2.14*i+j,prongs=5,jewel=False)
     def spiral(self):
         self.group='20 Twisted central prism'
         def point_at(t):

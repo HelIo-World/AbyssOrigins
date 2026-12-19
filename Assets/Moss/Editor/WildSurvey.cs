@@ -30,18 +30,26 @@ public static partial class LayerReview {
                 if(a.species==Mimic){
                     if(where!=7)throw new InvalidDataException("Cold flowerbed "+s);
                 }else {
+                    if(a.species==Bear&&!Mycelium(s))throw new InvalidDataException("Bear outside fungus bed "+s);
                     if(where!=2&&where!=3&&where!=8||floor.InRoom(a.at))throw new InvalidDataException("Wrong habitat "+s);
                     if(floor.Clearance(a.at.x,a.at.z)<-.08f)throw new InvalidDataException("Animal in rock "+a.id+" at "+a.at);
                     if(Mathf.Abs(floor.Height(a.at.x,a.at.z)-a.at.y)>.03f)throw new InvalidDataException("Off floor "+a.id);
                 }
             }
-            if(a.species==Demon&&(a.at-Square(Ford,0)).magnitude>8.6f)throw new InvalidDataException("Dry fish");
+            if(a.species==Demon&&(a.at-Square(Ford,0)).magnitude>8.6f){
+                // The garden has two existing creek pools in addition to the ford.
+                var p=a.at-Vector3.right*BrookField.X;
+                bool lower=Mathf.Abs(p.x-2.822f)<.54f&&Mathf.Abs(p.z-1.13f)<1.58f;
+                bool upper=Mathf.Abs(p.x+1.91f)<.60f&&Mathf.Abs(p.z-7.778f)<1.14f;
+                if((!lower&&!upper)||Mathf.Abs(p.y-.00713f*p.z)>.26f)
+                    throw new InvalidDataException($"Dry fish {a.id} at {a.at}");
+            }
             if(a.species==Hama&&Mathf.Abs(a.at.y-LayerSky.Narrows.y)>1.18f)throw new InvalidDataException("Tide");
             if(a.species==Ribbon&&a.at.y<2000)throw new InvalidDataException("Great Fault boundary");
         }
     }
     static void Circuits(Wildlife census,FourthGround floor){
-        int[] sites={0,1,4,7,10,17,26};
+        int[] sites={0,1,4,3,10,17,26};
         var kinds=new[]{Ribbon,Hammer,Piercer,Bear,Demon,Mimic,Hama};
         float margin=float.MaxValue;
         int entered=0,settled=0;

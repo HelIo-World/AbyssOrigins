@@ -33,8 +33,8 @@ static class ShoulderScan {
             var local=Samples(key);
             float maxGap=0,inner=999,station=0;
             int total=0,near=0,issues=0,large=0;
-            for(int n=203;n<567;n++){
-                if(n>223&&n<309)continue;
+            for(int n=ColdStart/Step;n*Step<ShoreStart;n++){
+                if(n*Step>=ColdEnd&&(n+1)*Step<=ForestStart)continue;
                 int pidx=-1;
                 foreach(var item in Plot(n).plants){
                     pidx++;

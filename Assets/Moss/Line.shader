@@ -35,6 +35,7 @@ Shader "Moss/Contour" {
     }
     float4 ink(Screen i):SV_Target{
         clip(i.tex.w-.05);
+        float arrival=recallWave(i.coord);
         float3 color=i.swatch.rgb*.104+float3(.026,.018,.025);
         float angle=smoothstep(-.35,.55,dot(SafeNormalize(i.norm),_MainLightPosition.xyz));
         float3 pigment=saturate(i.swatch.rgb);
@@ -45,7 +46,7 @@ Shader "Moss/Contour" {
             float4 air=airIntegral(i.coord);
             color=color*air.a+air.rgb;
         }
-        return float4(color,1);
+        return float4(lerp(color,float3(.75,1.,.80),arrival),1);
     }
     ENDHLSL
  }

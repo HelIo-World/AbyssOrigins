@@ -143,6 +143,11 @@ half4 rainwoodFragment(WetDeck f,out uint mask:SV_Coverage):SV_Target{
         c=lerp(lake,float3(.394,.822,.778),saturate(.061+.351*rim*rim+.227*edge+.184*shore));
         c+=float3(.721,.935,.875)*(.358*reflection+.346*foam+.068*edge+.067*shore*wave);
         c*=.819+.265*sun+.183*depth;
+        // Near and reduced rain collectors share the same folded lip.
+        if(i.tex.x<=.61 && i.tex.y>=0. && i.tex.y<=1. && abs(i.tex.w)<.02){
+            float mantle=(1.-smoothstep(-.07,.61,i.tex.x))*i.tex.y;
+            c=lerp(c,float3(.037,.139,.116)*(.74+.52*sun),mantle*.514);
+        }
     }else if(kind==110){
         float2 lane=i.tex.xy;
         float4 a=rainFilaments(float2(.44,.043)*lane-float2(.02,.177)*t);
@@ -194,6 +199,10 @@ half4 rainwoodFragment(WetDeck f,out uint mask:SV_Coverage):SV_Target{
             c*=.822+.184*cap+.14*sun;
             float mossback=smoothstep(-.4,.35,n.y)*cap;
             c=lerp(c,float3(.211,.383,.116),mossback*(.24*coat+.097*grain));
+            if(abs(i.tex.w+2.5)<.08){
+                float3 rind=pigment*(.732+.424*coat+.213*grain)*(.82+.39*sun);
+                c=lerp(c,rind,.833*cap);
+            }
         }
         c*=.768+.123*saturate(i.ao.x)+.109*saturate(i.ao.y);
     }
@@ -216,6 +225,7 @@ half4 rainwoodFragment(WetDeck f,out uint mask:SV_Coverage):SV_Target{
     c=lerp(c,air*float3(1.24,1.297,1.19),cloud*nearness*.291);
     float3 view=reachAir(max(0.,c),p);
     float H=saturate(.637*cloudbank+.425*cloud);
+    air=mistColour(air);
     float3 veil=air*float3(1.38,1.36,1.29);
     view=lerp(view,veil,H*H*.319*nearness);
     return half4(lerp(view,air,smoothstep(263.,385.,d)),1.);

@@ -58,7 +58,13 @@ SubShader {
             alpha=lerp(alpha,source.a,_LayerMix.w);
         }
 
-        return half4(aqua(result,p),saturate(alpha));
+        float3 litWater=aqua(result,p);
+        if(part==41){
+            float sheen=pow(1.-saturate(v.y),3.)*saturate(.41+result.g);
+            float band=sin(dot(p.xz,float2(.76,1.27))+.39*t)*.32+.68;
+            litWater+=(_DayCycle.x*float3(.012,.167,.208)+_DayCycle.y*float3(.655,.257,.041))*sheen*band;
+        }
+        return half4(litWater,saturate(alpha));
     }
     ENDHLSL
  }

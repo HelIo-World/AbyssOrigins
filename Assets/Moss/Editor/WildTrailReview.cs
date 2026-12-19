@@ -9,9 +9,9 @@ using static Studio;
 // repeated distribution is more obvious than in the atlas' side-on vignettes.
 public static partial class LayerReview {
     static readonly int[] walks={
-        101,481,749,1054,1307,1496,1990,2453,2565,
-        4015,4645,5287,5908,6814,7258,7678,8158,9170,
-        10042,11066,11767,12542,13810,15281,16205,16884,18074
+        101,481,749,1054,1307,1496,1881,2162,2245,
+        3119,3493,3943,4372,4958,5306,5630,5915,6418,
+        6874,7386,7745,8126,8818,9585,10033,10356,10969
     };
     static void SiteAudit(){
         var ground=new FourthGround(0);
@@ -31,7 +31,7 @@ public static partial class LayerReview {
                     minSpan=Min(minSpan,s-lastArch);
                     lastArch=s;
                 }
-                if(Abs(u)<2){center++;if(v.name is not ("Fern" or "Fortitude" or "Glow" or "Coil" or "Vault"))solid++;}
+                if(Abs(u)<2){center++;if(v.name is not ("Fern" or "Fortitude" or "Glow" or "Coil" or "Dewbell" or "Emberpod" or "Nightspray" or "Saltstar" or "Vault"))solid++;}
             }
         }
         Need(minSpan>Step*4,"Repeated tree arch at interval "+minSpan);
@@ -87,7 +87,7 @@ public static partial class LayerReview {
         var g=Opening.Check(false);
         var cam=g.GetComponent<Camera>();
         g.Tick(.015f);
-        var sites=Array.ConvertAll(flag("SECTION","1988,6809,11057,16878").Split(','),int.Parse);
+        var sites=Array.ConvertAll(flag("SECTION",$"1880,{Blue-23},{Bones-15},{FrostRib-18}").Split(','),int.Parse);
         var soil=new FourthGround(0);
         const int frames=8*60;
         const float dt=1f/60;
@@ -100,10 +100,12 @@ public static partial class LayerReview {
             var pos=Surface(route);
             var v=Surface(route+7)-pos;
             heading=Atan2(v.x,v.z)*Rad2Deg;
-            var pitch=Clamp(-Atan2(v.y,new Vector2(v.x,v.z).magnitude)*Rad2Deg*.77f+2,-2,17);
+            // Begin with the in-game follow pitch on a descent, as if already walking.
+            soil.Locate(route);
+            var pitch=12f+soil.RoadPitch(heading);
             g.Surveying(pos,route,heading,pitch,3.85f);
             Fill(g);
-            soil.Locate(route);
+
             at=0;step=bend=0;arm=gap=50;
         }
         void Tick(){
@@ -151,6 +153,7 @@ public static partial class LayerReview {
         try {
             Land(g,Meadow,0);
             int w=int.Parse(flag("WIDTH","448"));
+            var soil=new FourthGround(0);
             string custom=flag("SECTION");
             var survey=string.IsNullOrEmpty(custom)?walks:Array.ConvertAll(custom.Split(','),int.Parse);
             int cols=Min(3,survey.Length),rows=Min(3,(survey.Length+cols-1)/cols),span=cols*rows;
@@ -159,7 +162,8 @@ public static partial class LayerReview {
                     int s=survey[Min(survey.Length-1,page*span+i)];
                     Vector3 p=Surface(s),to=Surface(s+10)-p;
                     float yaw=Atan2(to.x,to.z)*Rad2Deg;
-                    float pitch=Clamp(-Atan2(to.y,new Vector2(to.x,to.z).magnitude)*Rad2Deg*.71f+2,-5,17);
+                    soil.Locate(s);
+                    float pitch=12f+soil.RoadPitch(yaw);
                     g.Surveying(p,s,yaw,pitch,3.82f);
                     Fill(g);
                     g.Drive(Vector2.zero,false,Vector2.zero,0,1f/60);

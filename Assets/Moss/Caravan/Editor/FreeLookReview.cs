@@ -9,14 +9,13 @@ public static partial class StrideReview {
         Studio.Begin();
         void Need(bool ok,string label){if(!ok)throw new InvalidOperationException(label);}
         var mouse=new GalleryWalk.MouseOrbit();
-        Vector2 Sample(float x,float y,bool free=false,bool fine=false,int w=1280)=>
-            mouse.Sample(new Vector2(x,y),w,720,free,fine);
+        Vector2 Sample(float x,float y,int w=1280)=>
+            mouse.Sample(new Vector2(x,y),w,720);
         Need(Sample(600,350)==default,"initial pointer");
         var turn=Sample(640,370);
         Need((turn-new Vector2(12,-6)).magnitude<.001f,"look axes");
         Need(Sample(640,370)==default,"stationary");
-        Need(Sample(680,370,false,true).x<turn.x,"fine adjustment");
-        Need(Sample(710,370,true)==default&&Sample(300,200)==default,"Alt clutch");
+        Need(Abs(Sample(680,370).x-turn.x)<.001f,"consistent sensitivity");
         Need(Sample(-1,300)==default&&Sample(1050,250)==default,"window return");
         Need(Sample(590,210,w:1024)==default,"resize");
         var g=Opening.Check(false);

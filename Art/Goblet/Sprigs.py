@@ -183,6 +183,10 @@ def crozier(s,p,direction,height,rad,turns,col0,col1,loose=False,distant=0,root=
     z=radius*.119*np.sin(2.*a)
     stem=np.linspace(.0,1.,s.n(8,4),endpoint=False)
     front=x[0]*stem**2-rad*.166*np.sin(pi*stem)
+    if distant and root is None:
+        drift=rad*(.28+.48*sin(direction*3.65))
+        front+=drift*stem*stem*(3.-2.*stem)-.13*rad*np.sin(pi*stem)
+        x+=drift
     lift=y[0]*stem
     twist=stem*.01
     w=np.r_[.728-.155*stem,.573-.456*u]*rad*.204
@@ -203,6 +207,9 @@ def crozier(s,p,direction,height,rad,turns,col0,col1,loose=False,distant=0,root=
         o['ink']=-1.
         from Foliage import pinnae
         pinnae(s,pts,w,len(stem),tangent,direction,col0,col1,loose)
+        if root is None:
+            from Osmunda import buds
+            buds(s,pts,len(stem),w,tangent,direction,not loose)
     if not s.far:
         s.orb('Uncurling tip',pts[-1],[w[-1]*1.25]*3,col1,LEAF,8,5)
         # A thin raised line splits into increasingly short leaflets.
@@ -228,53 +235,10 @@ def fern(s):
                  ((.074,-.127,.041),2.801,.932,.177,1.197),
                  ((-.133,-.094,.083),-1.013,1.139,.184,1.382),
                  ((-.016,-.109,-.097),-2.41,.643,.116,1.19)]):
-        crozier(s,v(*p),a,h,r,laps,'153f34','79a83d',j>1,18 if j>1 else 27)
-    for j in range(7):
-        a=j*2.399
-        d=arm(a);tangent=side(a)
-        origin=d*.096-.071*UP
-        span=.66+.213*sin(3.71*j+.1)
-        h=.196+.208*cos(j*8)**2
-        t=np.linspace(0.,1.,10)
-        points=origin+t[:,None]*span*d+(h*(t+.88*np.sin(pi*t)))[:,None]*UP
-        if not s.far:
-            s.stroke('Rhachis',points,(1.24-t)*.012,'357044',LEAF,5,1)
-            for i in range(1,9):
-                for k in (-1,1):
-                    q=points[i]
-                    w=.135*np.sin(t[i]*pi)**.53+.012
-                    edge=tangent*k+d*(.531+.381*t[i])+UP*(.487-.339*t[i])
-                    q1=q+w*edge
-                    bend=w*(UP*(.309+.151*cos(2.751*i+j))-.251*d)
-                    s.blade('Pinna',q,q1,.214*w+.003,norm(np.cross(UP,edge)),
-                      '1d4c37','79a843',bend=bend,reach=.74,steps=6,cols=3,weight=.229,phase=j+k*i)
-            s.blade('Frond tip',points[-2],points[-1]+.126*d,.027,tangent,
-                    '46753a','91b958',bend=UP*.022,reach=.81,steps=6,cols=3,weight=.237)
-        else:
-            s.mesh('Frond',points[:,None,:]+tangent*((.016-.013*t[:,None])*np.array([-1.,1.]))[...,None],
-                '357044',LEAF,weight=.0)
-            # Six contour corners per pinna, sampled along the same curved
-            # midrib at 0, 1/3, 2/3, 1. Each side has its own upward roll.
-            for i in range(1,9):
-                for k in (-1,1):
-                    q=points[i]
-                    w=.135*np.sin(t[i]*pi)**.53+.012
-                    edge=tangent*k+d*(.531+.381*t[i])+UP*(.487-.339*t[i])
-                    q1=q+w*edge
-                    bend=w*(UP*(.309+.151*cos(2.751*i+j))-.251*d)
-                    theta=norm(np.cross(UP,edge))
-                    face=norm(np.cross(edge,theta))
-                    uv=np.array([0.,.327,.731,1.,.731,.327])
-                    si=np.array([0.,1.,1.,.0,-1.,-1.])
-                    width=(.225*w+.003)*(np.sin(pi*uv).clip(0.)**.74)*(.68+.56*uv)
-                    mid=q+w*uv[:,None]*edge+np.sin(pi*uv[:,None])*bend
-                    xy=mid+width[:,None]*(si[:,None]*theta+.254*face)
-                    c=hue('1d4c37','79a843',.04+.96*uv+.06*si)
-                    pair=np.array([[0,1,5],[1,4,5],[1,2,4],[2,3,4]])
-                    addmesh('Pinnae',xy,pair,c,LEAF,s.group,n=np.broadcast_to(-face,xy.shape),
-                        st=curve_uv(si,uv),weight=.229)
-            s.blade('Frond tip',points[-2],points[-1]+.126*d,.027,tangent,
-                    '46753a','91b958',bend=UP*.022,reach=.81,steps=3,cols=3,weight=.237)
+        crozier(s,v(*p),a,h,r,laps,'173f35','83af53' if j!=2 else 'bdab52',j>1,18 if j>1 else 27)
+    from Osmunda import feather
+    feather(s)
+
 def mushroom(s,p,h,r,angle,tilt,small=False):
     frame=rot_y(angle)@rot_z(tilt)
     # Broad striated foot and a rounded pointed dome. The purple edge falls

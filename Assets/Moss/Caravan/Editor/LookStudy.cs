@@ -116,7 +116,7 @@ public static class LookStudy {
         });
         Debug.Log("EXPEDITION 9s shared idle 1080p "+file);
     }
-    internal static void Record(Camera cam,string encoder,string file,int w,int h,int frames,Action<int> frame,string labels="",int fps=30){
+    internal static void Record(Camera cam,string encoder,string file,int w,int h,int frames,Action<int> frame,string labels="",int fps=30,Func<bool> finished=null){
         if(!Path.IsPathRooted(encoder)||!File.Exists(encoder)||
             !Path.GetFileName(encoder).Equals("ffmpeg.exe",StringComparison.OrdinalIgnoreCase))
             throw new FileNotFoundException("Supply a local ffmpeg.exe for MOSS_ENCODER");
@@ -141,6 +141,7 @@ public static class LookStudy {
             cam.targetTexture=hdr;cam.aspect=(float)w/h;
             for(int i=0;i<frames;i++){
                 frame(i);
+                if(finished!=null&&finished())break;
                 cam.Render();
                 GL.sRGBWrite=true; Graphics.Blit(hdr,ldr);GL.sRGBWrite=gamma;
                 RenderTexture.active=ldr;

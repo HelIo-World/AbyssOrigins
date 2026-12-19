@@ -45,14 +45,14 @@ public static partial class LayersFloraBuild {
             float[] azimuth={9,-15,-26,47,18,26};
             float[] view={54,48,53,67,54,60};
             if(bank){
-                from=new[]{1221,1112,3259,4728,6142,7521};
+                from=new[]{1221,1112,2659,3576,4566,5497};
                 pitch=new float[]{9,1,-7,-10,-3,7};
                 azimuth=new float[]{1,4,-3,-3,1,7};
                 view=new float[]{53,59,58,53,58,52};
             }
             int hits=0,close=0;
             var atlas=Resources.Load<FourthPlants>("LayersFlora/Meadow");
-            int[] origins={481,487,504,575,624,636},basins={482,488,505,576,625,637};
+            int[] origins={481,487,504,578,618,633},basins={482,488,505,579,619,634};
             if(cascade&&(atlas.rain==null||atlas.rain.Length==0))
                 throw new InvalidDataException("Build the rain contacts before reviewing them.");
             void Report(int idx){

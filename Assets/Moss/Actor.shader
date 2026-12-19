@@ -65,8 +65,35 @@ Shader "Moss/Costume" {
         }
         return result;
     }
+    // Return diffuse skylight lost when the authored hat shadow, face turn
+    // and world shadow overlap. Use skin albedo, never a flat emissive term.
+    float3 shadeBounce(float3 c,float3 skin,float3 n,float3 view,int part,float3 p){
+        float night=saturate(_DayCycle.x);
+        float3 sky=lerp(float3(.91,.94,.98),float3(.502,.548,.64),night);
+        sky*=lerp(1.,float3(.97,.81,.79),_DayCycle.y);
+        // Nanachi's short cream fur scatters more neutral light back into
+        // the shadow of the fringe. Carry a softer version onto paws and ears.
+        if(part<=3){
+            float face=part==1?1.:.62;
+            sky*=lerp(1.,float3(1.25,1.11,.979),face*night);
+            sky*=lerp(1.,float3(1.04,1.12,1.09),face*_DayCycle.y);
+        }
+        float front=smoothstep(.08,.78,dot(n,view));
+        float wrap=(.76+.24*front)*(.73+.27*smoothstep(-.76,-.06,n.y));
+        float3 source=skin*sky*wrap;
+        float3 luma=float3(.24,.63,.13);
+        float need=saturate(1.-dot(c,luma)/max(.002,dot(source,luma)));
+        float weight=part==40?.73:part==41?.65:part==51?.44:part==1?.745:part==2?.39:.34;
+        // Keep a soft transition below the brim and leave the sunlit
+        // planes untouched. Retain the face/neck transition in open shade.
+        weight*=.86+.14*smoothstep(.17,.74,need);
+        weight*=lerp(1.,.88,night*.35);
+        float close=1.-smoothstep(6.,22.,distance(p,_WorldSpaceCameraPos));
+        return c+source*(need*smoothstep(.015,.42,need)*weight*close);
+    }
     half4 render(Screen i):SV_Target {
         waterLimit(i.coord);
+        float edgeLight=recallWave(i.coord);
         i.swatch.rgb=saturate(i.swatch.rgb);
         float3 p=i.coord;float3 N=SafeNormalize(i.norm);float3 cam=gladeView(p);
         Light light=GetMainLight(TransformWorldToShadowCoord(p));
@@ -99,8 +126,21 @@ Shader "Moss/Costume" {
             // local contrast in blue ice, or the lead characters disappear.
             float3 rim=pow(saturate(1.-dot(N,cam)),3.)*saturate(nl+.15)*float3(.065,.081,.094);
             float keep=part==20||part==21||part==11?.74:part==1?.28:.09;
-            lit=lerp(reachAir(lit+rim,p),lit,keep);
+            float3 localKey=lit;
+            lit=lerp(reachAir(lit+rim,p),groundColour(localKey,nl*.5+.5),keep);
+            float lightWrap=pow(saturate(1.-dot(N,cam)),3.)*saturate(.35+.52*N.y+.4*nl);
+            float lift=part==20||part==21||part==11?.61:.278;
+            lit+=localKey*float3(.80,.93,1.18)*(_DayCycle.x*lift+.145*_DayCycle.y);
+            lit+=lightWrap*(_DayCycle.x*float3(.086,.184,.278)+_DayCycle.y*float3(.255,.091,.027));
+        }else if(_Gallery<.5){
+            float edge=pow(saturate(1.-dot(N,cam)),3.)*saturate(.4+.34*N.y+.44*nl);
+            lit=groundColour(lit,.21+.68*shadow*saturate(nl+.39))
+                +lit*float3(.81,.94,1.23)*(.257*_DayCycle.x+.114*_DayCycle.y)
+                +edge*(_DayCycle.x*float3(.032,.116,.177)+_DayCycle.y*float3(.24,.08,.016));
         }
+        if(_Beauty>.5&&((part>=1&&part<=3)||part==40||part==41||part==51))
+            lit=shadeBounce(lit,base,N,cam,part,p);
+        lit=lerp(lit,float3(.47,.81,.72),edgeLight*.68)+edgeLight*edgeLight*float3(.29,.30,.18);
         return half4(clamp(lit,0.,3.2),1);
     }
     ENDHLSL
@@ -131,8 +171,17 @@ Shader "Moss/Costume" {
     Cull Off ColorMask 0
     HLSLPROGRAM
     #pragma target 4.5
-    #pragma vertex forShadow
-    #pragma fragment nullColor
+    #pragma vertex returningShadow
+    #pragma fragment shadeReturn
+    struct ReturnCast { float4 pos:SV_Position; float3 world:TEXCOORD0; };
+    ReturnCast returningShadow(Source a){
+        ReturnCast o;
+        o.pos=forShadow(a);
+        poseVertex(a);
+        o.world=worldPos(a);
+        return o;
+    }
+    half4 shadeReturn(ReturnCast i):SV_Target{recallWave(i.world);return 0;}
     ENDHLSL
  }
  }

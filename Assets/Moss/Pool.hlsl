@@ -1,5 +1,6 @@
 #ifndef MOSS_RIPPLES
 #define MOSS_RIPPLES
+#include "ShallowWake.hlsl"
 Texture2D<float4> _SkyBelow;
 float edgeShape(float2 p){
     float4 a=stamp(p*.413+float2(.16,.71));
@@ -71,12 +72,14 @@ float3 rippleLight(Screen i,float3 p,float3 v,Light sun,float2 pixel,float t){
     float burst=swell*sin(radial);
     float riffle=dot(tide.xz-.457,float2(.598,.393));
     bend+=current*(.023*crossFlow*riffle+.012*along*(tide.b-.47)+.017*burst*rill/max(fromFall,.477));
+    float4 steps=shallowWake(p,lerp(g.rb,f.yx,.55),v.xz);
+    bend+=steps.xy*.065;
     bend*=_Pond.y*fade*.814;
     float2 warp=bend*min(1.6,1.37/(.193+.186*zEye));
     float3 n=normalize(float3(bend.x*5.4,1.,bend.y*2.79-.009));
     // Keep the local character shadow separate from the soft tree shadow.
     float roof=brookCanopy(p);
-    float3 delta=p-_TravelerFoot.xyz;
+    float3 delta=nearestWalker(p);
     float contact=_TravelerFoot.w*(1.-smoothstep(.12,.98,dot(delta,delta)));
     float shadow=lerp(.08+.92*roof,sun.shadowAttenuation,contact);
     float direct=shadow*sunspells(p,sun.direction);
@@ -148,6 +151,6 @@ float3 rippleLight(Screen i,float3 p,float3 v,Light sun,float2 pixel,float t){
         stirred=lerp(stirred,spume,whites);
         water=lerp(water,stirred,current);
     }
-    return max(water,0.);
+    return max(waveInk(water,steps*_Pond.y,direct),0.);
 }
 #endif

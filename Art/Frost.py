@@ -18,6 +18,11 @@ def scatter(writer,seeds):
     limits=json.loads((D/'Vale-sets.json').read_text())
     aabb=np.r_[0,[r[0] for r in limits]]
     gate=np.repeat([int(row[1][:2])==12 for row in limits],np.diff(aabb))
+    # CreekBank hides this complete group in the travelling map. Keep
+    # triangle ownership across visibility filtering, including the growth
+    # tucked between limbs and clustered around sloping walls.
+    outer=np.repeat([row[1]=='10 Distant reaches' for row in limits],np.diff(aabb))
+    removed={}
     climber=gate&(k==38)
     main=mask&(k==32)
     ceiling=(y>4.3)&(y<17.6)&(abs(x)<18.)&(z>-10.)
@@ -70,6 +75,7 @@ def scatter(writer,seeds):
             hue[climber[q]]*=np.array([1.187,1.317,1.103])
             hue[~climber[q]]*=np.array([.876,.851,.894])
         p=p-embed*size[:,None]*N
+        removed[name]=outer[q[vis]]
         writer(name,seeds(p,up,size,hue,rng.random(n)*2*pi,rng.uniform(.39,.931,n))[vis])
     short=soft(-.274,.356,stain+.283*Y)
     population('Cushion',area*(thick*13.1*short+yellow*(32.7+131.8*soft(.32,.975,Y))+rocks*22.49*short),.616,1.384)
@@ -79,3 +85,20 @@ def scatter(writer,seeds):
                             (k==32)*gate*2.32),.527,1.213,False,.032)
     population('Osmund',area*((main*(y<6.177)*(Y>-.23)*.316+rocks*.438)*short+yellow*(Y>0)*.831),.44,.911,False,.018)
 
+    return removed
+
+def anchors(removed,check=False):
+    import struct
+    target=D.parent/'Assets'/'Resources'/'Reach'/'BrookAnchors.bytes'
+    packed=bytearray(b'CAN1')
+    for name,bits in removed.items():
+        print('ANCHOR',name,'kept',len(bits)-bits.sum(),'removed',bits.sum(),flush=True)
+        assert bits.ndim==1 and not bits.all()
+        tag=name.encode('ascii')
+        packed.extend(struct.pack('<B',len(tag))+tag+struct.pack('<ii',len(bits),int(bits.sum())))
+        packed.extend(np.packbits(bits,bitorder='little').tobytes())
+    if check:
+        assert target.read_bytes()==packed, 'Stale anchor mask, run Art/Reach/CreekLeaves.py'
+    else:
+        target.write_bytes(packed)
+    print('ANCHOR mask',len(packed))
